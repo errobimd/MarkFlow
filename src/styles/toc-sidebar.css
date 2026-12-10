@@ -629,3 +629,24 @@
   border-color: #6366f1;
   color: #6366f1;
 }
+
+.markview-files-list--nested {
+  padding-left: 14px;
+}
+
+.markview-folder-row {
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--markview-text, inherit);
+  user-select: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markview-folder-row:hover {
+  background: rgba(99, 102, 241, 0.08);
+}

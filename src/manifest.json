@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "MarkView (Open-Source Edition)",
   "short_name": "MarkView OSS",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "default_locale": "en",
   "description": "Lightweight markdown viewer with GFM support, syntax highlighting, Mermaid diagrams, and KaTeX math rendering.",
   "author": "MarkView Team",

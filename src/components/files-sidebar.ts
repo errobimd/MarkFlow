@@ -65,6 +65,7 @@ export class FilesSidebar {
   private files: LocalFileEntry[] = [];
   private activeFilePath: string = '';
   private searchQuery: string = '';
+  private collapsedFolders: Set<string> = new Set();
   private savedDirHandle: FileSystemDirectoryHandle | null = null;
   private needsPermission: boolean = false;
 
@@ -262,24 +263,81 @@ export class FilesSidebar {
         : 'Abre una carpeta local para navegar entre tus notas .md y usar [[WikiLinks]].';
       panel.appendChild(empty);
     } else {
-      const list = document.createElement('ul');
-      list.className = 'markview-files-list';
       const q = this.searchQuery.trim().toLowerCase();
-
-      for (const entry of this.files) {
-        if (q && !entry.path.toLowerCase().includes(q)) continue;
-        const li = document.createElement('li');
-        li.className = `markview-file-item ${entry.path === this.activeFilePath ? 'markview-file-item--active' : ''}`;
-        li.textContent = entry.path;
-        li.title = entry.path;
-        li.addEventListener('click', () => this.loadLocalFile(entry));
-        list.appendChild(li);
-      }
-
-      panel.appendChild(list);
+      const filtered = q ? this.files.filter(f => f.path.toLowerCase().includes(q)) : this.files;
+      const treeEl = this.buildFolderTreeElement(filtered, !!q);
+      panel.appendChild(treeEl);
     }
 
     this.container.appendChild(panel);
+  }
+
+  private buildFolderTreeElement(entries: LocalFileEntry[], expandAll: boolean): HTMLElement {
+    interface FolderNode {
+      folders: Map<string, FolderNode>;
+      files: LocalFileEntry[];
+    }
+    const root: FolderNode = { folders: new Map(), files: [] };
+
+    for (const entry of entries) {
+      const parts = entry.path.split('/');
+      let curr = root;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const dirName = parts[i]!;
+        if (!curr.folders.has(dirName)) {
+          curr.folders.set(dirName, { folders: new Map(), files: [] });
+        }
+        curr = curr.folders.get(dirName)!;
+      }
+      curr.files.push(entry);
+    }
+
+    const renderNode = (node: FolderNode, prefix: string): HTMLUListElement => {
+      const ul = document.createElement('ul');
+      ul.className = 'markview-files-list';
+
+      const sortedDirs = Array.from(node.folders.entries()).sort(([a], [b]) => a.localeCompare(b));
+      for (const [dirName, childNode] of sortedDirs) {
+        const dirPath = prefix ? `${prefix}/${dirName}` : dirName;
+        const isCollapsed = !expandAll && this.collapsedFolders.has(dirPath);
+
+        const li = document.createElement('li');
+        li.className = 'markview-folder-item';
+
+        const row = document.createElement('div');
+        row.className = 'markview-folder-row';
+        row.textContent = `${isCollapsed ? '▸' : '▾'} 📁 ${dirName}`;
+        row.addEventListener('click', () => {
+          if (this.collapsedFolders.has(dirPath)) {
+            this.collapsedFolders.delete(dirPath);
+          } else {
+            this.collapsedFolders.add(dirPath);
+          }
+          this.render();
+        });
+        li.appendChild(row);
+
+        if (!isCollapsed) {
+          const childUl = renderNode(childNode, dirPath);
+          childUl.classList.add('markview-files-list--nested');
+          li.appendChild(childUl);
+        }
+        ul.appendChild(li);
+      }
+
+      for (const entry of node.files) {
+        const li = document.createElement('li');
+        li.className = `markview-file-item ${entry.path === this.activeFilePath ? 'markview-file-item--active' : ''}`;
+        li.textContent = `📄 ${entry.name}`;
+        li.title = entry.path;
+        li.addEventListener('click', () => this.loadLocalFile(entry));
+        ul.appendChild(li);
+      }
+
+      return ul;
+    };
+
+    return renderNode(root, '');
   }
 
   private async openLocalFolder(): Promise<void> {
@@ -310,7 +368,7 @@ export class FilesSidebar {
   private async scanDirectory(dir: FileSystemDirectoryHandle, prefix: string): Promise<void> {
     const entries = (dir as unknown as { values: () => AsyncIterable<FileSystemHandle> }).values();
     for await (const handle of entries) {
-      if (handle.name === '.git' || handle.name === 'node_modules') continue;
+      if (handle.name.startsWith('.') || handle.name === 'node_modules') continue;
       const relPath = prefix ? `${prefix}/${handle.name}` : handle.name;
       if (handle.kind === 'directory') {
         await this.scanDirectory(handle as FileSystemDirectoryHandle, relPath);
@@ -377,6 +435,14 @@ export class FilesSidebar {
       if (match) {
         e.preventDefault();
         this.loadLocalFile(match);
+      } else {
+        e.preventDefault();
+        this.show();
+        showNotification(
+          `No se encontró "[[${target.dataset.wikilink}]]" en "${this.folderName}". Pulsa "Abrir carpeta" y sube a una carpeta superior (la bóveda raíz).`,
+          'info',
+          5000
+        );
       }
     });
   }

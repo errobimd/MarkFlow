@@ -1,6 +1,6 @@
 {
   "name": "markview-oss",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "type": "module",
   "description": "Lightweight markdown viewer with GFM support, syntax highlighting, Mermaid diagrams, and KaTeX math rendering.",
   "author": "MarkView Team",
