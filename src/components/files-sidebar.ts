@@ -5,7 +5,7 @@
  */
 
 import { getSettings } from '@core/storage';
-import { applyLayoutSettings, clearContentMargin, setContentMargin } from '@utils/dom';
+import { applyLayoutSettings, clearContentMargin, extractMarkdownSource, setContentMargin } from '@utils/dom';
 import { logger } from '@utils/logger';
 import { showNotification } from '@utils/notification';
 
@@ -66,11 +66,14 @@ export class FilesSidebar {
   private activeFilePath: string = '';
   private searchQuery: string = '';
   private collapsedFolders: Set<string> = new Set();
+  private navHistory: string[] = ['__initial__'];
+  private navIndex: number = 0;
   private savedDirHandle: FileSystemDirectoryHandle | null = null;
   private needsPermission: boolean = false;
 
   constructor() {
     this.setupWikiLinkListener();
+    this.setupPopStateListener();
   }
 
   initialize(): void {
@@ -206,6 +209,27 @@ export class FilesSidebar {
     title.className = 'markview-files-title';
     title.textContent = 'Archivos';
 
+    const navControls = document.createElement('div');
+    navControls.style.display = 'flex';
+    navControls.style.alignItems = 'center';
+    navControls.style.gap = '2px';
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn btn-ghost btn-icon btn-sm';
+    backBtn.title = 'Nota anterior';
+    backBtn.textContent = '←';
+    backBtn.disabled = this.navIndex <= 0;
+    backBtn.addEventListener('click', () => this.goBack());
+
+    const forwardBtn = document.createElement('button');
+    forwardBtn.type = 'button';
+    forwardBtn.className = 'btn btn-ghost btn-icon btn-sm';
+    forwardBtn.title = 'Nota siguiente';
+    forwardBtn.textContent = '→';
+    forwardBtn.disabled = this.navIndex >= this.navHistory.length - 1;
+    forwardBtn.addEventListener('click', () => this.goForward());
+
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'btn btn-ghost btn-icon btn-sm';
@@ -213,8 +237,12 @@ export class FilesSidebar {
     closeBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>`;
     closeBtn.addEventListener('click', () => this.hide());
 
+    navControls.appendChild(backBtn);
+    navControls.appendChild(forwardBtn);
+    navControls.appendChild(closeBtn);
+
     topBar.appendChild(title);
-    topBar.appendChild(closeBtn);
+    topBar.appendChild(navControls);
     this.container.appendChild(topBar);
 
     const panel = document.createElement('div');
@@ -382,11 +410,23 @@ export class FilesSidebar {
     }
   }
 
-  private async loadLocalFile(entry: LocalFileEntry): Promise<void> {
+  private async loadLocalFile(entry: LocalFileEntry, recordHistory = true): Promise<void> {
     try {
       const file = await entry.handle.getFile();
       const content = await file.text();
       this.activeFilePath = entry.path;
+
+      if (recordHistory) {
+        this.navHistory = this.navHistory.slice(0, this.navIndex + 1);
+        this.navHistory.push(entry.path);
+        this.navIndex = this.navHistory.length - 1;
+        try {
+          history.pushState({ markviewFilePath: entry.path }, '');
+        } catch {
+          // Ignore pushState restrictions if any
+        }
+      }
+
       document.dispatchEvent(
         new CustomEvent('markview:loadFile', {
           detail: {
@@ -401,6 +441,64 @@ export class FilesSidebar {
     } catch (err) {
       logger.error('[FilesSidebar] Failed to load file:', entry.path, err);
     }
+  }
+
+  private goBack(): void {
+    if (this.navIndex <= 0) return;
+    this.navIndex--;
+    this.navigateToHistoryIndex(this.navIndex);
+  }
+
+  private goForward(): void {
+    if (this.navIndex >= this.navHistory.length - 1) return;
+    this.navIndex++;
+    this.navigateToHistoryIndex(this.navIndex);
+  }
+
+  private navigateToHistoryIndex(index: number): void {
+    const target = this.navHistory[index];
+    if (!target) return;
+    if (target === '__initial__') {
+      this.restoreInitialDocument();
+      return;
+    }
+    const entry = this.files.find(f => f.path === target);
+    if (entry) {
+      this.loadLocalFile(entry, false);
+    }
+  }
+
+  private restoreInitialDocument(): void {
+    const original = extractMarkdownSource();
+    if (!original) return;
+    this.activeFilePath = '';
+    const filename = decodeURIComponent(window.location.pathname.split('/').pop() || 'document.md');
+    document.dispatchEvent(
+      new CustomEvent('markview:loadFile', {
+        detail: {
+          content: original,
+          filename,
+        },
+      })
+    );
+    this.render();
+  }
+
+  private setupPopStateListener(): void {
+    window.addEventListener('popstate', e => {
+      const state = e.state as { markviewFilePath?: string } | null;
+      if (state?.markviewFilePath) {
+        const idx = this.navHistory.lastIndexOf(state.markviewFilePath);
+        if (idx !== -1) this.navIndex = idx;
+        const entry = this.files.find(f => f.path === state.markviewFilePath);
+        if (entry) {
+          this.loadLocalFile(entry, false);
+        }
+      } else if (this.activeFilePath) {
+        this.navIndex = 0;
+        this.restoreInitialDocument();
+      }
+    });
   }
 
   private setupWikiLinkListener(): void {
