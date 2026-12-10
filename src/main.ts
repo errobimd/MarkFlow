@@ -30,6 +30,7 @@ import './styles/print.css';
 import './styles/mermaid.css';
 import './styles/mermaid-zoom.css';
 import './styles/toc-sidebar.css';
+import './styles/annotations.css';
 import './styles/resize-handle.css';
 
 // Inject KaTeX CSS with proper Chrome extension URLs

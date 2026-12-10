@@ -7,6 +7,7 @@ import { logger } from '@utils/logger';
 import { MESSAGES } from '@utils/messages';
 import { keyboardManager } from '@utils/keyboard-shortcuts';
 import { ResizeHandle } from './resize-handle';
+import type { AnnotationsManager, AnnotationType } from './annotations';
 
 export interface TocHeading {
   id: string;
@@ -42,6 +43,9 @@ export class TocSidebar {
   private resizeHandle: ResizeHandle | null = null;
   private currentWidth: number;
   private targetHeadingId: string | null = null; // Track heading we're scrolling to
+  private activeTab: 'outline' | 'annotations' = 'outline';
+  private annotationsManager: AnnotationsManager | null = null;
+  private annotationFilter: 'all' | AnnotationType = 'all';
 
   constructor(options: TocSidebarOptions = {}) {
     this.options = {
@@ -96,10 +100,10 @@ export class TocSidebar {
       return;
     }
 
-    // Support only H1-H3 heading levels
-    const maxTocLevels = 3;
+    // Support H1-H6 heading levels for full document outline
+    const maxTocLevels = 6;
 
-    const headingElements = container.querySelectorAll('h1, h2, h3');
+    const headingElements = container.querySelectorAll('h1, h2, h3, h4, h5, h6');
 
     // Track used IDs to ensure uniqueness
     const usedIds = new Set<string>();
@@ -224,22 +228,25 @@ export class TocSidebar {
     this.container.innerHTML = '';
     this.tocItemsCache.clear(); // Clear cache on re-render
 
-    // Create header
-    const header = this.createHeader();
-    if (header) {
-      this.container.appendChild(header);
-      logger.log('[TocSidebar] Header appended');
-    } else {
-      logger.error('[TocSidebar] Failed to create header');
-    }
+    // Create tabs (Esquema | Anotaciones)
+    const tabsBar = this.createTabsBar();
+    this.container.appendChild(tabsBar);
 
-    // Create TOC content
-    const content = this.createContent();
-    if (content) {
-      this.container.appendChild(content);
-      logger.log('[TocSidebar] Content appended');
+    if (this.activeTab === 'outline') {
+      // Create header
+      const header = this.createHeader();
+      if (header) {
+        this.container.appendChild(header);
+      }
+
+      // Create TOC content
+      const content = this.createContent();
+      if (content) {
+        this.container.appendChild(content);
+      }
     } else {
-      logger.error('[TocSidebar] Failed to create content');
+      const annotationsPanel = this.createAnnotationsPanel();
+      this.container.appendChild(annotationsPanel);
     }
 
     // IMPORTANT: Re-append resize handle after content
@@ -262,6 +269,125 @@ export class TocSidebar {
 
     // Build cache after rendering
     this.buildTocItemsCache();
+  }
+
+  setAnnotationsManager(manager: AnnotationsManager): void {
+    this.annotationsManager = manager;
+    manager.onChange(() => {
+      this.render();
+    });
+  }
+
+  private createTabsBar(): HTMLElement {
+    const bar = document.createElement('div');
+    bar.className = 'markview-sidebar-tabs';
+
+    const outlineBtn = document.createElement('button');
+    outlineBtn.className = `markview-sidebar-tab ${this.activeTab === 'outline' ? 'markview-sidebar-tab--active' : ''}`;
+    outlineBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg><span>Esquema</span>`;
+    outlineBtn.addEventListener('click', () => {
+      this.activeTab = 'outline';
+      this.render();
+    });
+
+    const annCount = this.annotationsManager?.getAnnotations().length ?? 0;
+    const annBtn = document.createElement('button');
+    annBtn.className = `markview-sidebar-tab ${this.activeTab === 'annotations' ? 'markview-sidebar-tab--active' : ''}`;
+    annBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Anotaciones</span>${annCount > 0 ? `<span class="markview-sidebar-badge">${annCount}</span>` : ''}`;
+    annBtn.addEventListener('click', () => {
+      this.activeTab = 'annotations';
+      this.render();
+    });
+
+    bar.appendChild(outlineBtn);
+    bar.appendChild(annBtn);
+    return bar;
+  }
+
+  private createAnnotationsPanel(): HTMLElement {
+    const panel = document.createElement('div');
+    panel.className = 'markview-annotations-panel';
+
+    const all = this.annotationsManager?.getAnnotations() ?? [];
+    const counts = {
+      highlight: all.filter(a => a.type === 'highlight').length,
+      underline: all.filter(a => a.type === 'underline').length,
+      comment: all.filter(a => a.type === 'comment').length,
+    };
+
+    const filters = document.createElement('div');
+    filters.className = 'markview-annotations-filters';
+    const filterDefs: Array<{ id: 'all' | AnnotationType; label: string }> = [
+      { id: 'highlight', label: `Resaltar (${counts.highlight})` },
+      { id: 'underline', label: `Subrayar (${counts.underline})` },
+      { id: 'comment', label: `Comentario (${counts.comment})` },
+    ];
+
+    for (const f of filterDefs) {
+      const btn = document.createElement('button');
+      btn.className = `markview-annotations-filter-btn ${this.annotationFilter === f.id ? 'markview-annotations-filter-btn--active' : ''}`;
+      btn.textContent = f.label;
+      btn.addEventListener('click', () => {
+        this.annotationFilter = this.annotationFilter === f.id ? 'all' : f.id;
+        this.render();
+      });
+      filters.appendChild(btn);
+    }
+    panel.appendChild(filters);
+
+    const visible =
+      this.annotationFilter === 'all' ? all : all.filter(a => a.type === this.annotationFilter);
+
+    if (visible.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'markview-toc-empty';
+      empty.textContent = 'Selecciona texto en el documento para resaltar, subrayar o comentar.';
+      panel.appendChild(empty);
+      return panel;
+    }
+
+    for (const ann of visible) {
+      const card = document.createElement('div');
+      card.className = 'markview-annotation-card';
+      card.style.borderLeft = `3px solid ${ann.color}`;
+      card.addEventListener('click', () => {
+        this.annotationsManager?.scrollToAnnotation(ann.id);
+      });
+
+      const quote = document.createElement('div');
+      quote.className = 'markview-annotation-card-quote';
+      quote.textContent = ann.text;
+      card.appendChild(quote);
+
+      if (ann.comment) {
+        const note = document.createElement('div');
+        note.className = 'markview-annotation-card-comment';
+        note.textContent = ann.comment;
+        card.appendChild(note);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'markview-annotation-card-meta';
+      const typeLabel =
+        ann.type === 'highlight' ? 'Highlight' : ann.type === 'underline' ? 'Underline' : 'Comment';
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = typeLabel;
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'markview-annotation-delete-btn';
+      delBtn.textContent = 'Eliminar';
+      delBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        this.annotationsManager?.deleteAnnotation(ann.id);
+      });
+
+      meta.appendChild(labelSpan);
+      meta.appendChild(delBtn);
+      card.appendChild(meta);
+      panel.appendChild(card);
+    }
+
+    return panel;
   }
 
   /**

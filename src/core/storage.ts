@@ -137,8 +137,8 @@ export const DEFAULT_SETTINGS: MarkViewSettings = {
   taskLists: true,
   tables: true,
   tocVisible: true,
-  tocPosition: 'left',
-  tocWidth: 250,
+  tocPosition: 'right',
+  tocWidth: 280,
   autoRefresh: false,
   autoRefreshInterval: 2000, // 2 seconds
   syntaxTheme: 'custom', // Use custom theme by default (matches design system)

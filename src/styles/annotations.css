@@ -1,0 +1,284 @@
+/* Floating selection toolbar for highlights, underlines, and comments */
+.markview-annotation-toolbar {
+  position: absolute;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #1f2430;
+  border: 1px solid #353b4a;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.markview-annotation-color-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease;
+}
+
+.markview-annotation-color-btn:hover {
+  transform: scale(1.15);
+  border-color: #ffffff;
+}
+
+.markview-annotation-action-btn {
+  background: transparent;
+  border: none;
+  color: #e5e7eb;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+
+.markview-annotation-action-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Comment input popover */
+.markview-comment-popover {
+  position: absolute;
+  z-index: 10060;
+  width: 300px;
+  padding: 10px;
+  background: #1b1f2a;
+  border: 1px solid #3b4254;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.markview-comment-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: #11141c;
+  color: #f3f4f6;
+  border: 2px solid #6366f1;
+  border-radius: 6px;
+  padding: 8px;
+  font-family: inherit;
+  font-size: 13px;
+  resize: vertical;
+  outline: none;
+}
+
+.markview-comment-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.markview-comment-cancel {
+  background: transparent;
+  border: none;
+  color: #d1d5db;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+
+.markview-comment-cancel:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.markview-comment-save {
+  background: #7c3aed;
+  border: none;
+  color: #ffffff;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 14px;
+  border-radius: 6px;
+}
+
+.markview-comment-save:hover {
+  background: #6d28d9;
+}
+
+/* Inline document marks */
+#markview-container mark.markview-annotation {
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+  transition: box-shadow 0.2s ease;
+}
+
+#markview-container mark.markview-annotation--flash {
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.65);
+}
+
+/* Sidebar tabs & annotations list */
+.markview-sidebar-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--markview-border, #e1e4e8);
+}
+
+.markview-sidebar-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--markview-text-muted, #6a737d);
+  cursor: pointer;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.markview-sidebar-tab--active {
+  color: var(--brand-primary, #6366f1);
+  border-bottom-color: var(--brand-primary, #6366f1);
+}
+
+.markview-sidebar-badge {
+  background: #6366f1;
+  color: #ffffff;
+  border-radius: 999px;
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.markview-annotations-panel {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.markview-annotations-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.markview-annotations-filter-btn {
+  background: transparent;
+  border: 1px solid var(--markview-border, #e1e4e8);
+  color: var(--markview-text, inherit);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.markview-annotations-filter-btn--active {
+  border-color: #6366f1;
+  color: #6366f1;
+  font-weight: 600;
+}
+
+.markview-annotation-card {
+  border: 1px solid var(--markview-border, #e1e4e8);
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.markview-annotation-card:hover {
+  border-color: #6366f1;
+}
+
+.markview-annotation-card-quote {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.markview-annotation-card-comment {
+  font-size: 12px;
+  color: var(--markview-text-muted, #6a737d);
+  background: rgba(124, 58, 237, 0.08);
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+
+.markview-annotation-card-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--markview-text-muted, #6a737d);
+}
+
+.markview-annotation-delete-btn {
+  background: transparent;
+  border: none;
+  color: #ef4444;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 4px;
+}
+
+.markview-comment-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 4px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: #6366f1;
+  color: #ffffff;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.markview-comment-badge:hover {
+  background: #4f46e5;
+}
+
+.markview-comment-view-text {
+  font-size: 13px;
+  color: #f3f4f6;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.markview-comment-view-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.markview-comment-view-date {
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+.markview-comment-delete {
+  background: transparent;
+  border: none;
+  color: #f87171;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+
+.markview-comment-delete:hover {
+  background: rgba(248, 113, 113, 0.12);
+}

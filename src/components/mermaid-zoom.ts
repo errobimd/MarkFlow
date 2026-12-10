@@ -260,10 +260,169 @@ export function initMermaidZoom(): void {
       showDownloadModal(svg, filename);
     });
 
-    // Add button to container
+    // Create zoom button
+    const zoomBtn = document.createElement('button');
+    zoomBtn.className = 'mermaid-download-btn mermaid-zoom-btn';
+    zoomBtn.title = 'Zoom Diagram';
+    zoomBtn.innerHTML = `
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="11" cy="11" r="8"/>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        <line x1="11" y1="8" x2="11" y2="14"/>
+        <line x1="8" y1="11" x2="14" y2="11"/>
+      </svg>
+    `;
+    zoomBtn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      openMermaidZoomModal(svg, `mermaid-diagram-${index + 1}`);
+    });
+
+    // Add buttons to container
+    btnContainer.appendChild(zoomBtn);
     btnContainer.appendChild(downloadBtn);
     container.appendChild(btnContainer);
   });
 
   logger.log('[MermaidDownload] Initialization complete');
+}
+
+/**
+ * Open interactive zoom/pan modal for a Mermaid SVG diagram
+ */
+function openMermaidZoomModal(svg: SVGElement, filename: string): void {
+  const overlay = document.createElement('div');
+  overlay.className = 'mermaid-zoom-modal-overlay';
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'mermaid-zoom-toolbar';
+  toolbar.innerHTML = `
+    <button class="mermaid-zoom-tool-btn" data-action="zoom-out" title="Zoom out (-)">−</button>
+    <span class="mermaid-zoom-level">100%</span>
+    <button class="mermaid-zoom-tool-btn" data-action="zoom-in" title="Zoom in (+)">+</button>
+    <button class="mermaid-zoom-tool-btn" data-action="center" title="Center & Fit">Centrar</button>
+    <button class="mermaid-zoom-tool-btn" data-action="reset" title="Reset 1:1">1:1</button>
+    <button class="mermaid-zoom-tool-btn" data-action="download" title="Download">Descargar</button>
+    <button class="mermaid-zoom-tool-btn mermaid-zoom-close-btn" data-action="close" title="Close (Esc)">✕</button>
+  `;
+
+  const stage = document.createElement('div');
+  stage.className = 'mermaid-zoom-stage';
+
+  const svgClone = svg.cloneNode(true) as SVGElement;
+  svgClone.style.maxWidth = 'none';
+  svgClone.style.width = `${svg.getBoundingClientRect().width || 800}px`;
+  svgClone.style.height = 'auto';
+  stage.appendChild(svgClone);
+
+  overlay.appendChild(toolbar);
+  overlay.appendChild(stage);
+  document.body.appendChild(overlay);
+
+  let scale = 1;
+  let panX = 0;
+  let panY = 0;
+  let isDragging = false;
+  let startX = 0;
+  let startY = 0;
+
+  const levelEl = toolbar.querySelector('.mermaid-zoom-level') as HTMLElement;
+
+  const updateTransform = () => {
+    svgClone.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+    levelEl.textContent = `${Math.round(scale * 100)}%`;
+  };
+
+  const centerAndFit = () => {
+    const stageRect = stage.getBoundingClientRect();
+    const baseW = svg.getBoundingClientRect().width || 800;
+    const baseH = svg.getBoundingClientRect().height || 600;
+    const fitScale = Math.min((stageRect.width * 0.85) / baseW, (stageRect.height * 0.85) / baseH, 3);
+    scale = Math.max(0.25, Math.min(4, fitScale));
+    panX = 0;
+    panY = 0;
+    updateTransform();
+  };
+
+  const closeModal = () => {
+    document.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('mousemove', onMouseMove);
+    document.removeEventListener('mouseup', onMouseUp);
+    overlay.remove();
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') closeModal();
+    else if (e.key === '+' || e.key === '=') {
+      scale = Math.min(4, scale * 1.2);
+      updateTransform();
+    } else if (e.key === '-') {
+      scale = Math.max(0.25, scale / 1.2);
+      updateTransform();
+    }
+  };
+
+  const onMouseMove = (e: MouseEvent) => {
+    if (!isDragging) return;
+    panX = e.clientX - startX;
+    panY = e.clientY - startY;
+    updateTransform();
+  };
+
+  const onMouseUp = () => {
+    isDragging = false;
+    stage.style.cursor = 'grab';
+  };
+
+  stage.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    isDragging = true;
+    startX = e.clientX - panX;
+    startY = e.clientY - panY;
+    stage.style.cursor = 'grabbing';
+  });
+
+  stage.addEventListener(
+    'wheel',
+    e => {
+      e.preventDefault();
+      scale = e.deltaY < 0 ? Math.min(4, scale * 1.15) : Math.max(0.25, scale / 1.15);
+      updateTransform();
+    },
+    { passive: false }
+  );
+
+  toolbar.addEventListener('click', e => {
+    const btn = (e.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (action === 'zoom-in') {
+      scale = Math.min(4, scale * 1.2);
+      updateTransform();
+    } else if (action === 'zoom-out') {
+      scale = Math.max(0.25, scale / 1.2);
+      updateTransform();
+    } else if (action === 'center') {
+      centerAndFit();
+    } else if (action === 'reset') {
+      scale = 1;
+      panX = 0;
+      panY = 0;
+      updateTransform();
+    } else if (action === 'download') {
+      showDownloadModal(svg, filename);
+    } else if (action === 'close') {
+      closeModal();
+    }
+  });
+
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay || e.target === stage) closeModal();
+  });
+
+  document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('mousemove', onMouseMove);
+  document.addEventListener('mouseup', onMouseUp);
+
+  requestAnimationFrame(centerAndFit);
 }

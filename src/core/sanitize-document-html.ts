@@ -223,7 +223,10 @@ export function setDocumentHTML(target: Element, html: string): void {
 export function setMermaidSVG(target: Element, svg: string): void {
   const sanitized = documentPurifier.sanitize(svg, {
     ...DOCUMENT_HTML_CONFIG,
-    ADD_TAGS: [...(DOCUMENT_HTML_CONFIG.ADD_TAGS ?? []), 'foreignobject'],
+    ADD_TAGS: [
+      ...(Array.isArray(DOCUMENT_HTML_CONFIG.ADD_TAGS) ? DOCUMENT_HTML_CONFIG.ADD_TAGS : []),
+      'foreignobject',
+    ],
     HTML_INTEGRATION_POINTS: { foreignobject: true },
     RETURN_DOM_FRAGMENT: true,
   });

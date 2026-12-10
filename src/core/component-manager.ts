@@ -10,6 +10,7 @@ import { RawToggle } from '@components/raw-toggle';
 import { ScrollTopButton } from '@components/scroll-top';
 import { ThemeToggle } from '@components/theme-toggle';
 import { createTocSidebar, TocSidebar } from '@components/toc-sidebar';
+import { AnnotationsManager } from '@components/annotations';
 import { TocToggleButton } from '@components/toc-toggle';
 import {
   initQuickSettingsModal,
@@ -31,6 +32,7 @@ export interface ComponentInstances {
   scrollTopButton: ScrollTopButton | null;
   codeCopy: CodeCopy | null;
   actionButtons: ActionButtons | null;
+  annotations: AnnotationsManager | null;
 }
 
 /**
@@ -46,6 +48,7 @@ export function createComponentInstances(): ComponentInstances {
     scrollTopButton: null,
     codeCopy: null,
     actionButtons: null,
+    annotations: null,
   };
 }
 
@@ -79,12 +82,16 @@ export async function initializeComponents(components: ComponentInstances): Prom
       });
 
       try {
+        components.annotations = new AnnotationsManager();
+        await components.annotations.initialize();
+
         components.tocSidebar = await createTocSidebar({
           position: settings.tocPosition,
           width: settings.tocWidth,
           collapsible: true,
         });
-        logger.log('MarkView: TOC sidebar initialized');
+        components.tocSidebar.setAnnotationsManager(components.annotations);
+        logger.log('MarkView: TOC sidebar and annotations initialized');
       } catch (err) {
         logger.error('MarkView: Failed to initialize TOC sidebar', err);
         components.tocToggleButton.show();
@@ -161,6 +168,10 @@ export function destroyAllComponents(components: ComponentInstances): void {
   if (components.actionButtons) {
     components.actionButtons.destroy();
     components.actionButtons = null;
+  }
+  if (components.annotations) {
+    components.annotations.destroy();
+    components.annotations = null;
   }
 
   // Cleanup Quick Settings Modal keyboard shortcuts
