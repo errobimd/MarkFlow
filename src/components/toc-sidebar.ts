@@ -51,6 +51,10 @@ export class TocSidebar {
   private docSearchMatches: HTMLElement[] = [];
   private docSearchIndex: number = -1;
   private docSearchStatusEl: HTMLElement | null = null;
+  private localFolderName: string = '';
+  private localFiles: Array<{ name: string; path: string; handle: FileSystemFileHandle }> = [];
+  private activeLocalFilePath: string = '';
+  private fileSearchQuery: string = '';
 
   constructor(options: TocSidebarOptions = {}) {
     this.options = {
@@ -233,7 +237,7 @@ export class TocSidebar {
     this.container.innerHTML = '';
     this.tocItemsCache.clear(); // Clear cache on re-render
 
-    // Create tabs (Esquema | Anotaciones)
+    // Create tabs (Esquema | Anotaciones | Archivos)
     const tabsBar = this.createTabsBar();
     this.container.appendChild(tabsBar);
 
@@ -307,6 +311,143 @@ export class TocSidebar {
     bar.appendChild(outlineBtn);
     bar.appendChild(annBtn);
     return bar;
+  }
+
+  private createFilesPanel(): HTMLElement {
+    const panel = document.createElement('div');
+    panel.className = 'markview-files-panel';
+
+    const header = document.createElement('div');
+    header.className = 'markview-files-header';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'markview-files-open-btn';
+    openBtn.textContent = this.localFolderName ? `📁 ${this.localFolderName}` : 'Abrir carpeta';
+    openBtn.title = 'Seleccionar carpeta local con archivos Markdown';
+    openBtn.addEventListener('click', () => this.openLocalFolder());
+    header.appendChild(openBtn);
+
+    if (this.localFiles.length > 0) {
+      const searchInput = document.createElement('input');
+      searchInput.type = 'search';
+      searchInput.className = 'markview-toc-search';
+      searchInput.placeholder = 'Filtrar archivos...';
+      searchInput.value = this.fileSearchQuery;
+      searchInput.addEventListener('input', () => {
+        this.fileSearchQuery = searchInput.value;
+        this.render();
+      });
+      header.appendChild(searchInput);
+    }
+
+    panel.appendChild(header);
+
+    if (this.localFiles.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'markview-toc-empty';
+      empty.textContent = 'Abre una carpeta local para navegar entre tus notas .md y usar [[WikiLinks]].';
+      panel.appendChild(empty);
+      return panel;
+    }
+
+    const list = document.createElement('ul');
+    list.className = 'markview-files-list';
+    const q = this.fileSearchQuery.trim().toLowerCase();
+
+    for (const entry of this.localFiles) {
+      if (q && !entry.path.toLowerCase().includes(q)) continue;
+      const li = document.createElement('li');
+      li.className = `markview-file-item ${entry.path === this.activeLocalFilePath ? 'markview-file-item--active' : ''}`;
+      li.textContent = entry.path;
+      li.title = entry.path;
+      li.addEventListener('click', () => this.loadLocalFile(entry));
+      list.appendChild(li);
+    }
+
+    panel.appendChild(list);
+    return panel;
+  }
+
+  private async openLocalFolder(): Promise<void> {
+    try {
+      const picker = (window as unknown as { showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle> })
+        .showDirectoryPicker;
+      if (!picker) {
+        logger.warn('[Files] File System Access API not supported in this context');
+        return;
+      }
+      const dirHandle = await picker();
+      this.localFolderName = dirHandle.name;
+      this.localFiles = [];
+      await this.scanDirectory(dirHandle, '');
+      this.localFiles.sort((a, b) => a.path.localeCompare(b.path));
+      this.render();
+    } catch (err) {
+      logger.log('[Files] Folder selection cancelled or failed:', err);
+    }
+  }
+
+  private async scanDirectory(dir: FileSystemDirectoryHandle, prefix: string): Promise<void> {
+    const entries = (dir as unknown as { values: () => AsyncIterable<FileSystemHandle> }).values();
+    for await (const handle of entries) {
+      if (handle.name === '.git' || handle.name === 'node_modules') continue;
+      const relPath = prefix ? `${prefix}/${handle.name}` : handle.name;
+      if (handle.kind === 'directory') {
+        await this.scanDirectory(handle as FileSystemDirectoryHandle, relPath);
+      } else if (handle.kind === 'file' && /\.(md|markdown|mkd|mdx)$/i.test(handle.name)) {
+        this.localFiles.push({
+          name: handle.name,
+          path: relPath,
+          handle: handle as FileSystemFileHandle,
+        });
+      }
+    }
+  }
+
+  private async loadLocalFile(entry: {
+    name: string;
+    path: string;
+    handle: FileSystemFileHandle;
+  }): Promise<void> {
+    try {
+      const file = await entry.handle.getFile();
+      const content = await file.text();
+      this.activeLocalFilePath = entry.path;
+      document.dispatchEvent(
+        new CustomEvent('markview:loadFile', {
+          detail: {
+            content,
+            filename: entry.name,
+            fileHandle: entry.handle,
+            filePath: entry.path,
+          },
+        })
+      );
+      this.render();
+    } catch (err) {
+      logger.error('[Files] Failed to load file:', entry.path, err);
+    }
+  }
+
+  private setupWikiLinkListener(): void {
+    document.addEventListener('click', e => {
+      const target = (e.target as HTMLElement).closest('a.markview-wikilink') as HTMLAnchorElement | null;
+      if (!target) return;
+      const noteName = (target.dataset.wikilink || '').trim().toLowerCase();
+      if (!noteName || this.localFiles.length === 0) return;
+
+      const match = this.localFiles.find(f => {
+        const base = f.name.replace(/\.(md|markdown|mkd|mdx)$/i, '').toLowerCase();
+        const pathNoExt = f.path.replace(/\.(md|markdown|mkd|mdx)$/i, '').toLowerCase();
+        return base === noteName || pathNoExt === noteName;
+      });
+
+      if (match) {
+        e.preventDefault();
+        this.loadLocalFile(match);
+      }
+    });
   }
 
   private createAnnotationsPanel(): HTMLElement {

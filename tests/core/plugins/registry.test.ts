@@ -15,7 +15,7 @@ import {
 describe('Plugin Registry', () => {
   describe('PLUGIN_REGISTRY', () => {
     it('should contain all 14 plugins', () => {
-      expect(PLUGIN_REGISTRY).toHaveLength(14);
+      expect(PLUGIN_REGISTRY).toHaveLength(15);
     });
 
     it('should have plugins sorted by priority', () => {
@@ -144,7 +144,7 @@ describe('Plugin Registry', () => {
   describe('getAllPluginIds', () => {
     it('should return all plugin IDs', () => {
       const ids = getAllPluginIds();
-      expect(ids).toHaveLength(14);
+      expect(ids).toHaveLength(15);
       expect(ids).toContain('tables');
       expect(ids).toContain('taskLists');
       expect(ids).toContain('katex');

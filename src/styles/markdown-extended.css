@@ -67,3 +67,19 @@ sub,
   cursor: help;
   text-decoration: none;
 }
+
+/* Obsidian WikiLinks */
+#markview-container a.markview-wikilink {
+  color: #7c3aed;
+  border-bottom: 1px dashed rgba(124, 58, 237, 0.5);
+  text-decoration: none;
+}
+
+#markview-container a.markview-wikilink:hover {
+  border-bottom-style: solid;
+}
+
+.markview-dark #markview-container a.markview-wikilink {
+  color: #a78bfa;
+  border-bottom-color: rgba(167, 139, 250, 0.5);
+}

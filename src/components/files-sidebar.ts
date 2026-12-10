@@ -1,0 +1,391 @@
+/**
+ * Left-side Local Folder Explorer (Files Sidebar)
+ * Allows opening a local folder via File System Access API, filtering .md files,
+ * navigating [[WikiLinks]], and toggling visibility to maximize reading width.
+ */
+
+import { getSettings } from '@core/storage';
+import { applyLayoutSettings, clearContentMargin, setContentMargin } from '@utils/dom';
+import { logger } from '@utils/logger';
+import { showNotification } from '@utils/notification';
+
+const FS_DB_NAME = 'markview-fs-handles';
+const FS_STORE_NAME = 'handles';
+const FS_DIR_KEY = 'lastDirectoryHandle';
+
+function openFsDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(FS_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(FS_STORE_NAME)) {
+        req.result.createObjectStore(FS_STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveDirHandle(handle: FileSystemDirectoryHandle): Promise<void> {
+  try {
+    const db = await openFsDb();
+    const tx = db.transaction(FS_STORE_NAME, 'readwrite');
+    tx.objectStore(FS_STORE_NAME).put(handle, FS_DIR_KEY);
+  } catch (err) {
+    logger.warn('[FilesSidebar] Could not persist directory handle:', err);
+  }
+}
+
+async function loadDirHandle(): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    const db = await openFsDb();
+    return await new Promise(resolve => {
+      const tx = db.transaction(FS_STORE_NAME, 'readonly');
+      const req = tx.objectStore(FS_STORE_NAME).get(FS_DIR_KEY);
+      req.onsuccess = () => resolve((req.result as FileSystemDirectoryHandle) || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+interface LocalFileEntry {
+  name: string;
+  path: string;
+  handle: FileSystemFileHandle;
+}
+
+export class FilesSidebar {
+  private container: HTMLElement | null = null;
+  private toggleBtn: HTMLButtonElement | null = null;
+  private isVisible: boolean = true;
+  private width: number = 260;
+  private folderName: string = '';
+  private files: LocalFileEntry[] = [];
+  private activeFilePath: string = '';
+  private searchQuery: string = '';
+  private savedDirHandle: FileSystemDirectoryHandle | null = null;
+  private needsPermission: boolean = false;
+
+  constructor() {
+    this.setupWikiLinkListener();
+  }
+
+  initialize(): void {
+    this.createSidebar();
+    this.createToggleButton();
+    this.render();
+    this.updateVisibility();
+    this.tryRestoreSavedFolder();
+    logger.log('[FilesSidebar] Initialized on left');
+  }
+
+  private async tryRestoreSavedFolder(): Promise<void> {
+    const handle = await loadDirHandle();
+    if (!handle) {
+      showNotification(
+        'Para navegar entre notas [[WikiLink]] y ver el árbol de archivos, pulsa "Abrir carpeta" a la izquierda.',
+        'info',
+        5000
+      );
+      return;
+    }
+
+    this.savedDirHandle = handle;
+    this.folderName = handle.name;
+
+    try {
+      const qPerm = (handle as unknown as { queryPermission?: (o: { mode: string }) => Promise<string> })
+        .queryPermission;
+      const perm = qPerm ? await qPerm.call(handle, { mode: 'read' }) : 'prompt';
+      if (perm === 'granted') {
+        this.needsPermission = false;
+        await this.loadFromDirHandle(handle);
+      } else {
+        this.needsPermission = true;
+        this.render();
+        showNotification(
+          `Permiso necesario para leer la carpeta "${handle.name}". Pulsa "Restaurar acceso" en el panel izquierdo.`,
+          'info',
+          5000
+        );
+      }
+    } catch {
+      this.needsPermission = true;
+      this.render();
+    }
+  }
+
+  private async requestSavedFolderPermission(): Promise<void> {
+    if (!this.savedDirHandle) return;
+    try {
+      const reqPerm = (
+        this.savedDirHandle as unknown as { requestPermission?: (o: { mode: string }) => Promise<string> }
+      ).requestPermission;
+      const perm = reqPerm ? await reqPerm.call(this.savedDirHandle, { mode: 'read' }) : 'denied';
+      if (perm === 'granted') {
+        this.needsPermission = false;
+        await this.loadFromDirHandle(this.savedDirHandle);
+      }
+    } catch (err) {
+      logger.error('[FilesSidebar] Permission request failed:', err);
+    }
+  }
+
+  private async loadFromDirHandle(dirHandle: FileSystemDirectoryHandle): Promise<void> {
+    this.folderName = dirHandle.name;
+    this.files = [];
+    await this.scanDirectory(dirHandle, '');
+    this.files.sort((a, b) => a.path.localeCompare(b.path));
+    this.render();
+  }
+
+  private createSidebar(): void {
+    this.container = document.createElement('aside');
+    this.container.id = 'markview-files-sidebar';
+    this.container.className = 'markview-files-sidebar';
+    this.container.style.width = `${this.width}px`;
+    document.body.appendChild(this.container);
+  }
+
+  private createToggleButton(): void {
+    this.toggleBtn = document.createElement('button');
+    this.toggleBtn.id = 'markview-files-toggle';
+    this.toggleBtn.className = 'markview-files-toggle';
+    this.toggleBtn.title = 'Mostrar explorador de archivos';
+    this.toggleBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+    this.toggleBtn.addEventListener('click', () => this.show());
+    document.body.appendChild(this.toggleBtn);
+  }
+
+  show(): void {
+    this.isVisible = true;
+    this.updateVisibility();
+  }
+
+  hide(): void {
+    this.isVisible = false;
+    this.updateVisibility();
+  }
+
+  private updateVisibility(): void {
+    if (this.container) {
+      this.container.style.display = this.isVisible ? 'flex' : 'none';
+    }
+    if (this.toggleBtn) {
+      this.toggleBtn.style.display = this.isVisible ? 'none' : 'flex';
+    }
+
+    if (this.isVisible) {
+      setContentMargin('left', this.width + 10);
+    } else {
+      clearContentMargin('left');
+    }
+
+    getSettings().then(settings => {
+      applyLayoutSettings({
+        centered: settings.centered,
+        maxWidth: settings.maxWidth,
+        fontSize: settings.fontSize,
+        lineHeight: settings.lineHeight,
+        fontFamily: settings.fontFamily,
+      });
+    });
+  }
+
+  private render(): void {
+    if (!this.container) return;
+    this.container.innerHTML = '';
+
+    const topBar = document.createElement('div');
+    topBar.className = 'markview-files-topbar';
+
+    const title = document.createElement('span');
+    title.className = 'markview-files-title';
+    title.textContent = 'Archivos';
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn btn-ghost btn-icon btn-sm';
+    closeBtn.title = 'Ocultar explorador';
+    closeBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>`;
+    closeBtn.addEventListener('click', () => this.hide());
+
+    topBar.appendChild(title);
+    topBar.appendChild(closeBtn);
+    this.container.appendChild(topBar);
+
+    const panel = document.createElement('div');
+    panel.className = 'markview-files-panel';
+
+    const header = document.createElement('div');
+    header.className = 'markview-files-header';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'markview-files-open-btn';
+    openBtn.textContent = this.folderName ? `📁 ${this.folderName}` : 'Abrir carpeta';
+    openBtn.title = 'Seleccionar carpeta local con archivos Markdown';
+    openBtn.addEventListener('click', () => this.openLocalFolder());
+    header.appendChild(openBtn);
+
+    if (this.files.length > 0) {
+      const searchInput = document.createElement('input');
+      searchInput.type = 'search';
+      searchInput.className = 'markview-toc-search';
+      searchInput.placeholder = 'Filtrar archivos...';
+      searchInput.value = this.searchQuery;
+      searchInput.addEventListener('input', () => {
+        this.searchQuery = searchInput.value;
+        this.render();
+      });
+      header.appendChild(searchInput);
+    }
+
+    panel.appendChild(header);
+
+    if (this.needsPermission && this.savedDirHandle) {
+      const restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'markview-files-open-btn';
+      restoreBtn.textContent = `🔓 Restaurar acceso (${this.savedDirHandle.name})`;
+      restoreBtn.addEventListener('click', () => this.requestSavedFolderPermission());
+      header.appendChild(restoreBtn);
+    }
+
+    if (this.files.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'markview-toc-empty';
+      empty.textContent = this.needsPermission
+        ? `Falta permiso de lectura para "${this.folderName}". Pulsa "Restaurar acceso" arriba.`
+        : 'Abre una carpeta local para navegar entre tus notas .md y usar [[WikiLinks]].';
+      panel.appendChild(empty);
+    } else {
+      const list = document.createElement('ul');
+      list.className = 'markview-files-list';
+      const q = this.searchQuery.trim().toLowerCase();
+
+      for (const entry of this.files) {
+        if (q && !entry.path.toLowerCase().includes(q)) continue;
+        const li = document.createElement('li');
+        li.className = `markview-file-item ${entry.path === this.activeFilePath ? 'markview-file-item--active' : ''}`;
+        li.textContent = entry.path;
+        li.title = entry.path;
+        li.addEventListener('click', () => this.loadLocalFile(entry));
+        list.appendChild(li);
+      }
+
+      panel.appendChild(list);
+    }
+
+    this.container.appendChild(panel);
+  }
+
+  private async openLocalFolder(): Promise<void> {
+    try {
+      const picker = (
+        window as unknown as {
+          showDirectoryPicker?: (opts?: {
+            startIn?: FileSystemHandle | 'documents' | 'desktop' | 'downloads';
+          }) => Promise<FileSystemDirectoryHandle>;
+        }
+      ).showDirectoryPicker;
+      if (!picker) {
+        logger.warn('[FilesSidebar] File System Access API not supported in this context');
+        return;
+      }
+      const dirHandle = await picker({
+        startIn: this.savedDirHandle ?? 'documents',
+      });
+      this.savedDirHandle = dirHandle;
+      this.needsPermission = false;
+      await saveDirHandle(dirHandle);
+      await this.loadFromDirHandle(dirHandle);
+    } catch (err) {
+      logger.log('[FilesSidebar] Folder selection cancelled or failed:', err);
+    }
+  }
+
+  private async scanDirectory(dir: FileSystemDirectoryHandle, prefix: string): Promise<void> {
+    const entries = (dir as unknown as { values: () => AsyncIterable<FileSystemHandle> }).values();
+    for await (const handle of entries) {
+      if (handle.name === '.git' || handle.name === 'node_modules') continue;
+      const relPath = prefix ? `${prefix}/${handle.name}` : handle.name;
+      if (handle.kind === 'directory') {
+        await this.scanDirectory(handle as FileSystemDirectoryHandle, relPath);
+      } else if (handle.kind === 'file' && /\.(md|markdown|mkd|mdx)$/i.test(handle.name)) {
+        this.files.push({
+          name: handle.name,
+          path: relPath,
+          handle: handle as FileSystemFileHandle,
+        });
+      }
+    }
+  }
+
+  private async loadLocalFile(entry: LocalFileEntry): Promise<void> {
+    try {
+      const file = await entry.handle.getFile();
+      const content = await file.text();
+      this.activeFilePath = entry.path;
+      document.dispatchEvent(
+        new CustomEvent('markview:loadFile', {
+          detail: {
+            content,
+            filename: entry.name,
+            fileHandle: entry.handle,
+            filePath: entry.path,
+          },
+        })
+      );
+      this.render();
+    } catch (err) {
+      logger.error('[FilesSidebar] Failed to load file:', entry.path, err);
+    }
+  }
+
+  private setupWikiLinkListener(): void {
+    document.addEventListener('click', e => {
+      const target = (e.target as HTMLElement).closest(
+        'a.markview-wikilink'
+      ) as HTMLAnchorElement | null;
+      if (!target) return;
+
+      if (this.files.length === 0) {
+        e.preventDefault();
+        this.show();
+        showNotification(
+          this.needsPermission
+            ? `Pulsa "Restaurar acceso" en el panel izquierdo para abrir [[${target.dataset.wikilink}]].`
+            : 'Pulsa "Abrir carpeta" en el panel izquierdo para navegar entre [[WikiLinks]].',
+          'info',
+          4000
+        );
+        return;
+      }
+
+      const noteName = (target.dataset.wikilink || '').trim().toLowerCase();
+      if (!noteName) return;
+
+      const match = this.files.find(f => {
+        const base = f.name.replace(/\.(md|markdown|mkd|mdx)$/i, '').toLowerCase();
+        const pathNoExt = f.path.replace(/\.(md|markdown|mkd|mdx)$/i, '').toLowerCase();
+        return base === noteName || pathNoExt === noteName;
+      });
+
+      if (match) {
+        e.preventDefault();
+        this.loadLocalFile(match);
+      }
+    });
+  }
+
+  destroy(): void {
+    this.container?.remove();
+    this.container = null;
+    this.toggleBtn?.remove();
+    this.toggleBtn = null;
+    clearContentMargin('left');
+  }
+}

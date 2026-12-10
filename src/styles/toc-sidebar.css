@@ -510,3 +510,122 @@
   background-color: rgba(249, 115, 22, 0.75);
   color: #ffffff;
 }
+
+/* Local folder explorer (Files tab) */
+.markview-files-panel {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.markview-files-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.markview-files-open-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--markview-text, inherit);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markview-files-open-btn:hover {
+  background: rgba(99, 102, 241, 0.22);
+}
+
+.markview-files-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.markview-file-item {
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--markview-text, inherit);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markview-file-item:hover {
+  background: rgba(99, 102, 241, 0.1);
+}
+
+.markview-file-item--active {
+  background: rgba(99, 102, 241, 0.18);
+  color: #6366f1;
+  font-weight: 600;
+}
+
+/* Independent Left Files Sidebar & Toggle */
+.markview-files-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 9990;
+  display: flex;
+  flex-direction: column;
+  background: var(--markview-bg, #ffffff);
+  border-right: 1px solid var(--markview-border, #e1e4e8);
+  box-shadow: 2px 0 12px rgba(0, 0, 0, 0.06);
+}
+
+.markview-files-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--markview-border, #e1e4e8);
+}
+
+.markview-files-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--markview-text-muted, #6a737d);
+}
+
+.markview-files-toggle {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 9995;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--markview-border, #e1e4e8);
+  background: var(--markview-bg, #ffffff);
+  color: var(--markview-text, #24292e);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.markview-files-toggle:hover {
+  border-color: #6366f1;
+  color: #6366f1;
+}

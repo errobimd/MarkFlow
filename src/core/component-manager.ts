@@ -11,6 +11,7 @@ import { ScrollTopButton } from '@components/scroll-top';
 import { ThemeToggle } from '@components/theme-toggle';
 import { createTocSidebar, TocSidebar } from '@components/toc-sidebar';
 import { AnnotationsManager } from '@components/annotations';
+import { FilesSidebar } from '@components/files-sidebar';
 import { TocToggleButton } from '@components/toc-toggle';
 import {
   initQuickSettingsModal,
@@ -33,6 +34,7 @@ export interface ComponentInstances {
   codeCopy: CodeCopy | null;
   actionButtons: ActionButtons | null;
   annotations: AnnotationsManager | null;
+  filesSidebar: FilesSidebar | null;
 }
 
 /**
@@ -49,6 +51,7 @@ export function createComponentInstances(): ComponentInstances {
     codeCopy: null,
     actionButtons: null,
     annotations: null,
+    filesSidebar: null,
   };
 }
 
@@ -82,6 +85,9 @@ export async function initializeComponents(components: ComponentInstances): Prom
       });
 
       try {
+        components.filesSidebar = new FilesSidebar();
+        components.filesSidebar.initialize();
+
         components.annotations = new AnnotationsManager();
         await components.annotations.initialize();
 
@@ -172,6 +178,10 @@ export function destroyAllComponents(components: ComponentInstances): void {
   if (components.annotations) {
     components.annotations.destroy();
     components.annotations = null;
+  }
+  if (components.filesSidebar) {
+    components.filesSidebar.destroy();
+    components.filesSidebar = null;
   }
 
   // Cleanup Quick Settings Modal keyboard shortcuts

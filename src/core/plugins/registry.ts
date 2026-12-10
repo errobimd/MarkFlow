@@ -19,6 +19,7 @@ import {
   markPlugin,
   deflistPlugin,
   containerPlugin,
+  wikilinksPlugin,
 } from './definitions';
 
 /**
@@ -43,6 +44,7 @@ export const PLUGIN_REGISTRY: MarkdownPlugin[] = [
   markPlugin,
   deflistPlugin,
   containerPlugin,
+  wikilinksPlugin,
 ].sort((a, b) => a.priority - b.priority);
 
 /**

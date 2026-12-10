@@ -4,7 +4,7 @@ Documento de ideas y hoja de ruta para futuras versiones de **MarkFlow**, basado
 
 ---
 
-## 1. Soporte de enlaces tipo Obsidian (`[[WikiLinks]]`)
+## 1. ✅ [Hecho] Soporte de enlaces tipo Obsidian (`[[WikiLinks]]`)
 - **Motivación:** Muchos apuntes técnicos y bóvedas de Obsidian utilizan enlaces internos como `[[normalización]]` o `[[Estocástico|probabilística]]`.
 - **Propuesta:** Añadir un plugin de `markdown-it` que detecte `[[destino]]` y `[[destino|alias]]`, mostrando el alias limpio y resolviendo el enlace hacia archivos `.md` hermanos (o destacándolos visualmente cuando no exista destino local).
 
@@ -20,7 +20,7 @@ Documento de ideas y hoja de ruta para futuras versiones de **MarkFlow**, basado
   - Botón **Exportar JSON** para realizar copias de seguridad y botón **Importar JSON** en la pestaña **Anotaciones**.
   - Botón **Copiar resumen en Markdown** para extraer todas las citas, subrayados y comentarios del documento en un formato listo para pegar.
 
-## 4. Explorador de carpeta local (Sidebar de archivos)
+## 4. ✅ [Hecho] Explorador de carpeta local (Sidebar de archivos)
 - **Motivación:** Poder navegar por un curso o repositorio local con múltiples archivos `.md` sin tener que abrir cada uno manualmente en el navegador.
 - **Propuesta:** Añadir una pestaña **Archivos** en el panel lateral usando la *File System Access API* del navegador para listar el árbol de directorios y cambiar de documento en la misma pestaña.
 

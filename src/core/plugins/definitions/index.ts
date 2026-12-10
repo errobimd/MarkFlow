@@ -17,3 +17,4 @@ export { insertionPlugin } from './insertion.plugin';
 export { markPlugin } from './mark.plugin';
 export { deflistPlugin } from './deflist.plugin';
 export { containerPlugin } from './container.plugin';
+export { wikilinksPlugin } from './wikilinks.plugin';
