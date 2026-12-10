@@ -46,6 +46,11 @@ export class TocSidebar {
   private activeTab: 'outline' | 'annotations' = 'outline';
   private annotationsManager: AnnotationsManager | null = null;
   private annotationFilter: 'all' | AnnotationType = 'all';
+  private outlineSearchQuery: string = '';
+  private collapsedHeadingIds: Set<string> = new Set();
+  private docSearchMatches: HTMLElement[] = [];
+  private docSearchIndex: number = -1;
+  private docSearchStatusEl: HTMLElement | null = null;
 
   constructor(options: TocSidebarOptions = {}) {
     this.options = {
@@ -335,6 +340,69 @@ export class TocSidebar {
     }
     panel.appendChild(filters);
 
+    // Export / Import toolbar
+    const ioBar = document.createElement('div');
+    ioBar.className = 'markview-annotations-io';
+
+    const exportJsonBtn = document.createElement('button');
+    exportJsonBtn.className = 'markview-annotations-io-btn';
+    exportJsonBtn.textContent = 'Exportar JSON';
+    exportJsonBtn.addEventListener('click', () => {
+      if (!this.annotationsManager) return;
+      const blob = new Blob([this.annotationsManager.exportAsJSON()], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `markview-annotations-${Date.now()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    const importInput = document.createElement('input');
+    importInput.type = 'file';
+    importInput.accept = '.json,application/json';
+    importInput.style.display = 'none';
+    importInput.addEventListener('change', async () => {
+      const file = importInput.files?.[0];
+      if (!file || !this.annotationsManager) return;
+      try {
+        const text = await file.text();
+        await this.annotationsManager.importFromJSON(text);
+      } catch (err) {
+        logger.error('[Annotations] Failed to import JSON:', err);
+      } finally {
+        importInput.value = '';
+      }
+    });
+
+    const importJsonBtn = document.createElement('button');
+    importJsonBtn.className = 'markview-annotations-io-btn';
+    importJsonBtn.textContent = 'Importar JSON';
+    importJsonBtn.addEventListener('click', () => importInput.click());
+
+    const copyMdBtn = document.createElement('button');
+    copyMdBtn.className = 'markview-annotations-io-btn';
+    copyMdBtn.textContent = 'Copiar MD';
+    copyMdBtn.addEventListener('click', async () => {
+      if (!this.annotationsManager) return;
+      try {
+        await navigator.clipboard.writeText(this.annotationsManager.exportAsMarkdown());
+        const prev = copyMdBtn.textContent;
+        copyMdBtn.textContent = '¡Copiado!';
+        setTimeout(() => {
+          copyMdBtn.textContent = prev;
+        }, 1500);
+      } catch (err) {
+        logger.error('[Annotations] Failed to copy Markdown summary:', err);
+      }
+    });
+
+    ioBar.appendChild(exportJsonBtn);
+    ioBar.appendChild(importJsonBtn);
+    ioBar.appendChild(copyMdBtn);
+    ioBar.appendChild(importInput);
+    panel.appendChild(ioBar);
+
     const visible =
       this.annotationFilter === 'all' ? all : all.filter(a => a.type === this.annotationFilter);
 
@@ -408,12 +476,23 @@ export class TocSidebar {
     this.headerButtonsCache.title = title;
 
     if (this.options.collapsible) {
-      // Close button
+      // Controls: Collapse/Expand all + Close button
       const controls = document.createElement('div');
       controls.className = 'markview-toc-controls';
 
+      const collapseAllBtn = this.createIconButton(
+        `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 13 12 18 17 13"/><polyline points="7 6 12 11 17 6"/></svg>`,
+        'Colapsar todo',
+        () => this.collapseAll()
+      );
+      const expandAllBtn = this.createIconButton(
+        `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>`,
+        'Expandir todo',
+        () => this.expandAll()
+      );
+
       const closeBtn = this.createIconButton(
-        `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>`,
         MESSAGES.toc.close,
@@ -421,6 +500,8 @@ export class TocSidebar {
           this.hide();
         }
       );
+      controls.appendChild(expandAllBtn);
+      controls.appendChild(collapseAllBtn);
       controls.appendChild(closeBtn);
       this.headerButtonsCache.close = closeBtn;
 
@@ -428,6 +509,54 @@ export class TocSidebar {
     }
 
     header.appendChild(topRow);
+
+    // Search input for filtering outline headings & document text
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'markview-toc-search-wrap';
+    const searchInput = document.createElement('input');
+    searchInput.type = 'search';
+    searchInput.className = 'markview-toc-search';
+    searchInput.placeholder = 'Buscar en esquema o texto...';
+    searchInput.value = this.outlineSearchQuery;
+    searchInput.addEventListener('input', () => {
+      this.outlineSearchQuery = searchInput.value;
+      this.filterOutlineTree();
+      this.searchDocumentText();
+    });
+    searchInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && this.docSearchMatches.length > 0) {
+        e.preventDefault();
+        this.navigateDocMatch(e.shiftKey ? -1 : 1);
+      }
+    });
+
+    const navRow = document.createElement('div');
+    navRow.className = 'markview-toc-search-nav';
+    const statusEl = document.createElement('span');
+    statusEl.className = 'markview-toc-search-status';
+    this.docSearchStatusEl = statusEl;
+
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'markview-toc-search-nav-btn';
+    prevBtn.textContent = '▲';
+    prevBtn.title = 'Coincidencia anterior';
+    prevBtn.addEventListener('click', () => this.navigateDocMatch(-1));
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'markview-toc-search-nav-btn';
+    nextBtn.textContent = '▼';
+    nextBtn.title = 'Siguiente coincidencia';
+    nextBtn.addEventListener('click', () => this.navigateDocMatch(1));
+
+    navRow.appendChild(statusEl);
+    navRow.appendChild(prevBtn);
+    navRow.appendChild(nextBtn);
+
+    searchWrap.appendChild(searchInput);
+    searchWrap.appendChild(navRow);
+    header.appendChild(searchWrap);
 
     return header;
   }
@@ -519,7 +648,175 @@ export class TocSidebar {
       currentList.appendChild(li);
     });
 
+    // Add collapse/expand toggles to parent items
+    ul.querySelectorAll('.markview-toc-item--has-children').forEach(parentLi => {
+      const id = (parentLi as HTMLElement).dataset.headingId || '';
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'markview-toc-collapse-btn';
+      const isCollapsed = this.collapsedHeadingIds.has(id);
+      toggleBtn.textContent = isCollapsed ? '▸' : '▾';
+      if (isCollapsed) {
+        parentLi.classList.add('markview-toc-item--collapsed');
+      }
+      toggleBtn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.collapsedHeadingIds.has(id)) {
+          this.collapsedHeadingIds.delete(id);
+          parentLi.classList.remove('markview-toc-item--collapsed');
+          toggleBtn.textContent = '▾';
+        } else {
+          this.collapsedHeadingIds.add(id);
+          parentLi.classList.add('markview-toc-item--collapsed');
+          toggleBtn.textContent = '▸';
+        }
+      });
+      parentLi.insertBefore(toggleBtn, parentLi.firstChild);
+    });
+
     return ul;
+  }
+
+  private collapseAll(): void {
+    if (!this.container) return;
+    this.container.querySelectorAll('.markview-toc-item--has-children').forEach(li => {
+      const id = (li as HTMLElement).dataset.headingId;
+      if (id) this.collapsedHeadingIds.add(id);
+      li.classList.add('markview-toc-item--collapsed');
+      const btn = li.querySelector(':scope > .markview-toc-collapse-btn');
+      if (btn) btn.textContent = '▸';
+    });
+  }
+
+  private expandAll(): void {
+    if (!this.container) return;
+    this.collapsedHeadingIds.clear();
+    this.container.querySelectorAll('.markview-toc-item--has-children').forEach(li => {
+      li.classList.remove('markview-toc-item--collapsed');
+      const btn = li.querySelector(':scope > .markview-toc-collapse-btn');
+      if (btn) btn.textContent = '▾';
+    });
+  }
+
+  private filterOutlineTree(): void {
+    if (!this.container) return;
+    const query = this.outlineSearchQuery.trim().toLowerCase();
+    const items = Array.from(this.container.querySelectorAll('.markview-toc-item')) as HTMLElement[];
+
+    if (!query) {
+      items.forEach(item => {
+        item.style.display = '';
+      });
+      return;
+    }
+
+    items.forEach(item => {
+      const link = item.querySelector(':scope > .markview-toc-link');
+      const text = (link?.textContent || '').toLowerCase();
+      const matches = text.includes(query);
+      item.style.display = matches ? '' : 'none';
+      if (matches) {
+        // Ensure ancestor items stay visible and expanded while searching
+        let parent = item.parentElement?.closest('.markview-toc-item') as HTMLElement | null;
+        while (parent) {
+          parent.style.display = '';
+          parent.classList.remove('markview-toc-item--collapsed');
+          parent = parent.parentElement?.closest('.markview-toc-item') as HTMLElement | null;
+        }
+      }
+    });
+  }
+
+  private clearDocumentSearchHighlights(): void {
+    const container = document.getElementById('markview-container');
+    if (container) {
+      container.querySelectorAll('mark.markview-search-match').forEach(mark => {
+        const parent = mark.parentNode;
+        if (parent) {
+          parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+          parent.normalize();
+        }
+      });
+    }
+    this.docSearchMatches = [];
+    this.docSearchIndex = -1;
+    if (this.docSearchStatusEl) {
+      this.docSearchStatusEl.textContent = '';
+    }
+  }
+
+  private searchDocumentText(): void {
+    this.clearDocumentSearchHighlights();
+    const query = this.outlineSearchQuery.trim();
+    if (query.length < 2) return;
+
+    const container = document.getElementById('markview-container');
+    if (!container) return;
+
+    const lowerQuery = query.toLowerCase();
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const textNodes: Text[] = [];
+    let node: Text | null;
+
+    while ((node = walker.nextNode() as Text | null)) {
+      const parentTag = node.parentElement?.tagName;
+      if (parentTag === 'SCRIPT' || parentTag === 'STYLE') continue;
+      if (node.data.toLowerCase().includes(lowerQuery)) {
+        textNodes.push(node);
+      }
+    }
+
+    for (const textNode of textNodes) {
+      const text = textNode.data;
+      const lowerText = text.toLowerCase();
+      let startIdx = 0;
+      let idx: number;
+      const frag = document.createDocumentFragment();
+
+      while ((idx = lowerText.indexOf(lowerQuery, startIdx)) !== -1) {
+        if (idx > startIdx) {
+          frag.appendChild(document.createTextNode(text.slice(startIdx, idx)));
+        }
+        const mark = document.createElement('mark');
+        mark.className = 'markview-search-match';
+        mark.textContent = text.slice(idx, idx + query.length);
+        frag.appendChild(mark);
+        this.docSearchMatches.push(mark);
+        startIdx = idx + query.length;
+      }
+
+      if (startIdx < text.length) {
+        frag.appendChild(document.createTextNode(text.slice(startIdx)));
+      }
+      textNode.parentNode?.replaceChild(frag, textNode);
+    }
+
+    if (this.docSearchMatches.length > 0) {
+      this.docSearchIndex = 0;
+      this.activateDocMatch(0);
+    } else if (this.docSearchStatusEl) {
+      this.docSearchStatusEl.textContent = '0 resultados';
+    }
+  }
+
+  private navigateDocMatch(delta: number): void {
+    if (this.docSearchMatches.length === 0) return;
+    const len = this.docSearchMatches.length;
+    this.docSearchIndex = (this.docSearchIndex + delta + len) % len;
+    this.activateDocMatch(this.docSearchIndex);
+  }
+
+  private activateDocMatch(index: number): void {
+    this.docSearchMatches.forEach(m => m.classList.remove('markview-search-match--active'));
+    const current = this.docSearchMatches[index];
+    if (current) {
+      current.classList.add('markview-search-match--active');
+      current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    if (this.docSearchStatusEl) {
+      this.docSearchStatusEl.textContent = `${index + 1} / ${this.docSearchMatches.length}`;
+    }
   }
 
   /**

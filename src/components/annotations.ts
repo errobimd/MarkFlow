@@ -471,6 +471,77 @@ export class AnnotationsManager {
     this.notifyChange();
   }
 
+  exportAsJSON(): string {
+    return JSON.stringify(
+      {
+        url: window.location.href.split('#')[0] ?? window.location.href,
+        title: document.title || 'Document',
+        exportedAt: new Date().toISOString(),
+        annotations: this.annotations,
+      },
+      null,
+      2
+    );
+  }
+
+  async importFromJSON(jsonText: string): Promise<number> {
+    const parsed = JSON.parse(jsonText) as { annotations?: unknown } | unknown[];
+    const items = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.annotations)
+        ? parsed.annotations
+        : [];
+
+    let added = 0;
+    const existingIds = new Set(this.annotations.map(a => a.id));
+
+    for (const raw of items) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Partial<DocumentAnnotation>;
+      if (!item.text || !item.type || !item.color) continue;
+      const id =
+        item.id && !existingIds.has(item.id)
+          ? item.id
+          : `ann-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+      if (existingIds.has(id)) continue;
+      existingIds.add(id);
+
+      this.annotations.push({
+        id,
+        type: item.type,
+        color: item.color,
+        text: item.text,
+        comment: item.comment,
+        createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+      });
+      added++;
+    }
+
+    if (added > 0) {
+      await this.saveAnnotations();
+      this.restoreAnnotationsInDOM();
+      this.notifyChange();
+    }
+    return added;
+  }
+
+  exportAsMarkdown(): string {
+    const title = document.title || 'Documento';
+    const lines: string[] = [`# Anotaciones — ${title}`, ''];
+
+    for (const ann of this.annotations) {
+      const tag =
+        ann.type === 'highlight' ? 'Resaltado' : ann.type === 'underline' ? 'Subrayado' : 'Comentario';
+      lines.push(`- **[${tag}]** ${ann.text}`);
+      if (ann.comment) {
+        lines.push(`  - *Nota:* ${ann.comment}`);
+      }
+    }
+
+    return lines.join('\n');
+  }
+
   destroy(): void {
     document.removeEventListener('mouseup', this.boundMouseUp);
     document.removeEventListener('mousedown', this.boundMouseDown);

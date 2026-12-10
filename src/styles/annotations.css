@@ -282,3 +282,23 @@
 .markview-comment-delete:hover {
   background: rgba(248, 113, 113, 0.12);
 }
+
+.markview-annotations-io {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.markview-annotations-io-btn {
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  color: var(--markview-text, inherit);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.markview-annotations-io-btn:hover {
+  background: rgba(99, 102, 241, 0.2);
+}
