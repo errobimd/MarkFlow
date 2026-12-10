@@ -25,13 +25,17 @@ const HIGHLIGHT_COLORS = [
 
 const STORAGE_PREFIX = 'markviewAnnotations:';
 
-function getStorageKey(): string {
+function getStorageKey(docKey?: string | null): string {
+  if (docKey) {
+    return `${STORAGE_PREFIX}${docKey}`;
+  }
   const urlWithoutHash = window.location.href.split('#')[0] ?? window.location.href;
   return `${STORAGE_PREFIX}${urlWithoutHash}`;
 }
 
 export class AnnotationsManager {
   private annotations: DocumentAnnotation[] = [];
+  private currentDocKey: string | null = null;
   private toolbar: HTMLElement | null = null;
   private commentBox: HTMLElement | null = null;
   private pendingRange: Range | null = null;
@@ -68,9 +72,16 @@ export class AnnotationsManager {
     return [...this.annotations];
   }
 
+  async setDocumentKey(docKey?: string | null): Promise<void> {
+    this.currentDocKey = docKey || null;
+    await this.loadAnnotations();
+    this.restoreAnnotationsInDOM();
+    this.notifyChange();
+  }
+
   private async loadAnnotations(): Promise<void> {
     try {
-      const key = getStorageKey();
+      const key = getStorageKey(this.currentDocKey);
       const result = await chrome.storage.local.get([key]);
       this.annotations = Array.isArray(result[key]) ? result[key] : [];
     } catch (err) {
@@ -81,7 +92,7 @@ export class AnnotationsManager {
 
   private async saveAnnotations(): Promise<void> {
     try {
-      const key = getStorageKey();
+      const key = getStorageKey(this.currentDocKey);
       await chrome.storage.local.set({ [key]: this.annotations });
     } catch (err) {
       logger.error('[Annotations] Failed to save annotations:', err);

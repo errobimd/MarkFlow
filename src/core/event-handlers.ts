@@ -94,6 +94,11 @@ export function setupFileLoadingListener(
     // Render content (skipHashScroll=true prevents using URL hash from previous file)
     await renderContentFn(content, filename, skipHashScroll);
 
+    // Reload annotations for the newly loaded file
+    if (components.annotations) {
+      await components.annotations.setDocumentKey(filePath || filename || null);
+    }
+
     // Get container for image processing and lazy loading
     const container = document.getElementById('markview-container');
     if (container) {
