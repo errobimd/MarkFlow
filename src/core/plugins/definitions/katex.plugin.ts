@@ -18,6 +18,7 @@ export const katexPlugin: MarkdownPlugin = {
   install(md) {
     md.use(katex, {
       throwOnError: false,
+      strict: false,
       errorColor: '#cc0000',
       delimiters: 'all',
     });
