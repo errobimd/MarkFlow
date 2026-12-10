@@ -57,4 +57,12 @@ export const wikilinksPlugin: MarkdownPlugin = {
   install(md: MarkdownIt) {
     md.inline.ruler.before('link', 'wikilinks', wikilinkRule);
   },
+
+  postprocess(html: string): string {
+    // Hide Obsidian block IDs (^block-id) at the end of paragraphs, list items, blockquotes, or table cells
+    return html.replace(
+      /(?:^|\s)\^([a-zA-Z0-9-]{2,})(?=\s*(?:<\/(?:p|li|blockquote|td|th|h[1-6])>|<br\s*\/?>|$))/g,
+      '<span id="$1" class="markview-block-id"></span>'
+    );
+  },
 };
