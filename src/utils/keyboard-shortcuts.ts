@@ -70,8 +70,9 @@ class KeyboardShortcutManager {
 
     // Create handler function
     const handler = (e: KeyboardEvent) => {
-      // Check if shortcut is enabled
-      if (config.enabled === false) return;
+      // Check if shortcut is enabled on the stored entry (so enable()/disable() take effect)
+      const registered = this.shortcuts.get(id);
+      if (registered?.enabled === false) return;
 
       // Check if we should ignore this event (e.g., in input fields)
       if (this.shouldIgnoreEvent(e, config)) return;

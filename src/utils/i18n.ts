@@ -25,11 +25,13 @@ export async function initI18n(language?: string): Promise<void> {
   }
 
   if (locale === 'auto') {
-    // Get browser language (e.g., "en-US" -> "en")
+    // Check full normalized tag first (e.g., "zh-CN" -> "zh_CN", "pt-BR" -> "pt_BR")
+    const normalizedLang = navigator.language.replace('-', '_');
     const browserLang = navigator.language.split('-')[0];
-    // Check if we support this language, otherwise default to 'en'
-    if (browserLang && browserLang in LOCALES) {
-      locale = browserLang as any;
+    if (normalizedLang in LOCALES) {
+      locale = normalizedLang;
+    } else if (browserLang && browserLang in LOCALES) {
+      locale = browserLang;
     } else {
       locale = 'en';
     }

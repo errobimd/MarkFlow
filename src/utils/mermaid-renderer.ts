@@ -1,4 +1,5 @@
 import { logger } from '@utils/logger';
+import { setMermaidSVG } from '@core/sanitize-document-html';
 import mermaid from 'mermaid';
 import { initMermaidZoom } from '@components/mermaid-zoom';
 
@@ -13,11 +14,19 @@ export function initMermaid(): void {
 
   logger.log('[Mermaid] Initializing with theme:', isDark ? 'dark' : 'default');
 
+  const container = document.getElementById('markview-container');
+  const computedFont = container ? getComputedStyle(container).fontFamily : 'inherit';
+
   mermaid.initialize({
     theme: isDark ? 'dark' : 'default',
     startOnLoad: false,
-    securityLevel: 'loose',
-    fontFamily: 'inherit',
+    securityLevel: 'strict',
+    fontFamily: computedFont || 'inherit',
+    flowchart: {
+      htmlLabels: true,
+      useMaxWidth: true,
+      padding: 16,
+    },
   });
 }
 
@@ -69,7 +78,7 @@ export async function renderMermaidDiagrams(): Promise<void> {
       // Store the original code for theme switching
       // Note: Browser automatically handles HTML escaping when setting attributes
       container.setAttribute('data-mermaid-code', code);
-      container.innerHTML = svg;
+      setMermaidSVG(container, svg);
 
       // Replace placeholder with rendered diagram
       if (placeholder.isConnected) {
@@ -179,8 +188,8 @@ export async function reRenderDiagrams(): Promise<void> {
       // First, remove action buttons if they exist to preserve them
       const actionButtons = container.querySelector('.mermaid-action-buttons');
 
-      // Replace container content with new SVG
-      container.innerHTML = newSvg;
+      // Replace container content with new sanitized SVG
+      setMermaidSVG(container, newSvg);
 
       // Re-add action buttons if they existed
       if (actionButtons) {

@@ -350,7 +350,7 @@ export class TocSidebar {
     const ul = document.createElement('ul');
     ul.className = 'markview-toc-list';
 
-    let currentLevel = 0;
+    let currentLevel = 1;
     let currentList: HTMLElement = ul;
     const listStack: HTMLElement[] = [ul];
 
@@ -490,15 +490,14 @@ export class TocSidebar {
   syncActiveHeading(headingId: string): void {
     logger.log('[TocSidebar] Syncing active heading from external source:', headingId);
 
-    // Skip if already active
-    if (this.activeHeadingId === headingId) return;
-
     // Disable scroll spy temporarily (may already be disabled)
     this.isScrollingProgrammatically = true;
     this.targetHeadingId = headingId;
 
-    // Set active state
-    this.setActiveHeading(headingId);
+    // Set active state if changed
+    if (this.activeHeadingId !== headingId) {
+      this.setActiveHeading(headingId);
+    }
 
     // Re-enable scroll spy after scroll animation settles
     if (this.scrollTimeout !== null) {

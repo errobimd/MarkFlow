@@ -174,9 +174,10 @@ export function applyLayoutSettings(settings: {
           styles.marginRight = 'auto';
         } else {
           // With sidebars: center content between them
-          // Formula: center within available space (viewport - sidebars)
-          styles.marginLeft = `max(${margins.left}px, calc((100vw - ${totalMargins}px - min(${maxW}px, 100vw - ${totalMargins}px - 40px)) / 2 + ${margins.left}px))`;
-          styles.marginRight = `max(${margins.right}px, calc((100vw - ${totalMargins}px - min(${maxW}px, 100vw - ${totalMargins}px - 40px)) / 2 + ${margins.right}px))`;
+          // Formula: center within available space (viewport - sidebars - scrollbar)
+          const availableWidth = `100vw - ${totalMargins}px - ${scrollbarWidth}px`;
+          styles.marginLeft = `max(${margins.left}px, calc((${availableWidth} - min(${maxW}px, ${availableWidth} - 40px)) / 2 + ${margins.left}px))`;
+          styles.marginRight = `max(${margins.right}px, calc((${availableWidth} - min(${maxW}px, ${availableWidth} - 40px)) / 2 + ${margins.right}px))`;
         }
       } else {
         // Centered without max width (fills available space)

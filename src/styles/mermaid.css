@@ -21,18 +21,14 @@
   margin: 0 auto;
 }
 
-/* Fix foreignObject width to prevent text cutoff */
+/* Fix foreignObject width and line-height to prevent text overflow */
 #markview-container .mermaid-container svg foreignObject {
   overflow: visible;
+  line-height: 1.25;
 }
 
-#markview-container .mermaid-container svg foreignObject > div {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  width: 100%;
-  height: 100%;
+#markview-container .mermaid-container svg foreignObject * {
+  line-height: 1.25;
 }
 
 /* Error Display */

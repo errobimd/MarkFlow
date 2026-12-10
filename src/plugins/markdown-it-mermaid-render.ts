@@ -11,14 +11,14 @@ import type MarkdownIt from 'markdown-it';
  * Generate unique ID for mermaid diagram
  * Simple hash based on content
  */
-function generateId(code: string): string {
+function generateId(code: string, index: number): string {
   let hash = 0;
   for (let i = 0; i < code.length; i++) {
     const char = code.charCodeAt(i);
     hash = (hash << 5) - hash + char;
     hash = hash & hash; // Convert to 32bit integer
   }
-  return 'mermaid-' + Math.abs(hash).toString(36);
+  return `mermaid-${Math.abs(hash).toString(36)}-${index}`;
 }
 
 /**
@@ -51,11 +51,11 @@ export function markdownItMermaidRender(md: MarkdownIt) {
     }
 
     const code = token.content.trim();
-    const language = token.info.trim();
+    const language = token.info.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
 
     // Check if this is a mermaid block
     if (language === 'mermaid') {
-      const id = generateId(code);
+      const id = generateId(code, idx);
 
       // Output a placeholder div with the code in a data attribute
       // The actual rendering will be handled by src/utils/mermaid-renderer.ts

@@ -129,11 +129,12 @@ export function doesCSPBlockExternalResources(): boolean {
     // Sandboxed contexts typically have strict CSP
     const isSandboxContext = window.location.protocol === 'https:' && window.self !== window.top;
 
-    // Check if document is plain text (raw files)
+    // Check if document is plain text (raw files) on http/https (local file:// is not sandboxed)
     const isPlainText = document.contentType === 'text/plain';
+    const isLocalFile = window.location.protocol === 'file:';
 
     // Sandboxed raw file views (like GitHub) have very strict CSP
-    if (isPlainText || isSandboxContext) {
+    if ((isPlainText && !isLocalFile) || isSandboxContext) {
       cachedCSPBlocks = true;
       logger.log('[SandboxDetection] CSP blocks external resources (sandboxed context)');
       return true;

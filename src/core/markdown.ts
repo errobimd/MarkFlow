@@ -119,7 +119,8 @@ export class MarkdownRenderer {
     };
 
     // Images: defer relative paths, add lazy loading
-    this.md.renderer.rules.image = (tokens, idx, _options, _env, self) => {
+    const defaultImageRenderer = this.md.renderer.rules.image;
+    this.md.renderer.rules.image = (tokens, idx, options, env, self) => {
       const token = tokens[idx];
       if (token) {
         const src = token.attrGet('src') || '';
@@ -151,13 +152,13 @@ export class MarkdownRenderer {
 
         if (height) {
           // Add 'px' unit if height is a number
-          const heightValue = /^\d+$/.test(height) ? `${height}px` : height;
+          const heightValue = /^\d+(?:\.\d+)?$/.test(height) ? `${height}px` : height;
           styleRules.push(`height: ${heightValue}`);
         }
 
         if (width) {
           // Add 'px' unit if width is a number
-          const widthValue = /^\d+$/.test(width) ? `${width}px` : width;
+          const widthValue = /^\d+(?:\.\d+)?$/.test(width) ? `${width}px` : width;
           styleRules.push(`width: ${widthValue}`);
         }
 
@@ -165,7 +166,10 @@ export class MarkdownRenderer {
           token.attrSet('style', styleRules.join('; '));
         }
       }
-      return self.renderToken(tokens, idx, {});
+      if (defaultImageRenderer) {
+        return defaultImageRenderer(tokens, idx, options, env, self);
+      }
+      return self.renderToken(tokens, idx, options);
     };
   }
 
@@ -184,34 +188,34 @@ export class MarkdownRenderer {
    * This prevents CSS `height: auto` from overriding HTML attributes
    */
   private fixImageDimensions(html: string): string {
-    return html.replace(/<img([^>]*?)>/gi, (match, attributes) => {
-      // Extract height and width attributes
-      const heightMatch = attributes.match(/\bheight=["']?(\d+(?:px|%|em|rem)?)?["']?/i);
-      const widthMatch = attributes.match(/\bwidth=["']?(\d+(?:px|%|em|rem)?)?["']?/i);
+    return html.replace(/<img([^>]*?)(\s*\/?)>/gi, (match, attributes, selfClosing) => {
+      // Extract height and width attributes (ignore data-height/data-width and empty/auto values)
+      const heightMatch = attributes.match(/(?<![\w-])height=["']?(\d+(?:\.\d+)?(?:px|%|em|rem)?)["']?/i);
+      const widthMatch = attributes.match(/(?<![\w-])width=["']?(\d+(?:\.\d+)?(?:px|%|em|rem)?)["']?/i);
 
-      if (!heightMatch && !widthMatch) {
+      if (!heightMatch?.[1] && !widthMatch?.[1]) {
         return match; // No dimensions to fix
       }
 
       const styleRules: string[] = [];
 
       // Extract existing style attribute
-      const existingStyleMatch = attributes.match(/\bstyle=["']([^"']*)["']/i);
-      if (existingStyleMatch) {
+      const existingStyleMatch = attributes.match(/(?<![\w-])style=["']([^"']*)["']/i);
+      if (existingStyleMatch?.[1]) {
         styleRules.push(existingStyleMatch[1]);
       }
 
       // Add height to style
-      if (heightMatch) {
+      if (heightMatch?.[1]) {
         const height = heightMatch[1];
-        const heightValue = /^\d+$/.test(height) ? `${height}px` : height;
+        const heightValue = /^\d+(?:\.\d+)?$/.test(height) ? `${height}px` : height;
         styleRules.push(`height: ${heightValue}`);
       }
 
       // Add width to style
-      if (widthMatch) {
+      if (widthMatch?.[1]) {
         const width = widthMatch[1];
-        const widthValue = /^\d+$/.test(width) ? `${width}px` : width;
+        const widthValue = /^\d+(?:\.\d+)?$/.test(width) ? `${width}px` : width;
         styleRules.push(`width: ${widthValue}`);
       }
 
@@ -220,14 +224,14 @@ export class MarkdownRenderer {
 
       // Remove or update existing style attribute
       if (existingStyleMatch) {
-        newAttributes = newAttributes.replace(/\bstyle=["'][^"']*["']/i, '');
+        newAttributes = newAttributes.replace(/(?<![\w-])style=["'][^"']*["']/i, '');
       }
 
-      // Add new style attribute
+      // Add new style attribute before any self-closing slash
       const styleValue = styleRules.join('; ');
       newAttributes = `${newAttributes} style="${styleValue}"`;
 
-      return `<img${newAttributes}>`;
+      return `<img${newAttributes}${selfClosing}>`;
     });
   }
 
@@ -306,9 +310,26 @@ export class MarkdownRenderer {
 
   private protectTableHTML(markdown: string): string {
     const lines = markdown.split('\n');
+    let inFencedBlock = false;
+    let fenceChar = '';
+    let fenceLen = 0;
+
     const processedLines = lines.map(line => {
-      // Only process table rows
-      if (!line.includes('|')) {
+      const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (fenceMatch?.[1]) {
+        const marker = fenceMatch[1];
+        if (!inFencedBlock) {
+          inFencedBlock = true;
+          fenceChar = marker[0]!;
+          fenceLen = marker.length;
+        } else if (marker[0] === fenceChar && marker.length >= fenceLen) {
+          inFencedBlock = false;
+        }
+        return line;
+      }
+
+      // Skip lines inside fenced code blocks or non-table rows
+      if (inFencedBlock || !line.includes('|')) {
         return line;
       }
 
@@ -374,7 +395,7 @@ export class MarkdownRenderer {
     // Do NOT unescape HTML inside <code> tags to preserve inline code display
     const unescapeProtectedTags = (content: string): string => {
       // Check if content has <code> tags - if so, only unescape outside code blocks
-      if (content.includes('<code>')) {
+      if (/<code[\s>]/i.test(content)) {
         // Split by code tags and only process non-code parts
         const parts: string[] = [];
         let lastIndex = 0;

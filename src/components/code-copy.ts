@@ -32,8 +32,8 @@ export class CodeCopy {
       const preElement = codeElement.parentElement;
       if (!preElement) return;
 
-      // Skip if button already exists
-      if (preElement.querySelector('.markview-copy-button')) return;
+      // Skip if already wrapped
+      if (preElement.parentElement?.classList.contains('markview-code-block-wrapper')) return;
 
       // Extract language from code element classes
       const language = this.extractLanguage(codeElement as HTMLElement);

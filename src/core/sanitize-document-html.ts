@@ -214,3 +214,19 @@ export function setDocumentHTML(target: Element, html: string): void {
   logRemovals('fragment');
   target.replaceChildren(document.importNode(sanitized, true));
 }
+
+/**
+ * Sanitize and insert a Mermaid-generated SVG into `target`.
+ * Mermaid renders node labels inside SVG `<foreignObject>`, which DOMPurify strips unless
+ * `foreignobject` is explicitly allowed as an HTML integration point.
+ */
+export function setMermaidSVG(target: Element, svg: string): void {
+  const sanitized = documentPurifier.sanitize(svg, {
+    ...DOCUMENT_HTML_CONFIG,
+    ADD_TAGS: [...(DOCUMENT_HTML_CONFIG.ADD_TAGS ?? []), 'foreignobject'],
+    HTML_INTEGRATION_POINTS: { foreignobject: true },
+    RETURN_DOM_FRAGMENT: true,
+  });
+  logRemovals('mermaid-svg');
+  target.replaceChildren(document.importNode(sanitized, true));
+}

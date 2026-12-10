@@ -149,15 +149,12 @@ function applyExternalTheme(themeId: string, css: string): void {
  * and prevents theme styles from affecting the host page
  */
 function scopeThemeCss(css: string): string {
-  // Replace .hljs with .markview-external-syntax-theme #markview-container .hljs
-  // This gives external themes the same specificity as the reset CSS in syntax-highlighting.css
-  // Handle both standalone .hljs and .hljs-* class selectors
   const scope = '.markview-external-syntax-theme #markview-container';
   return css
-    .replace(/\.hljs(?![a-zA-Z0-9_-])/g, `${scope} .hljs`)
-    .replace(/\.hljs-/g, `${scope} .hljs-`)
-    .replace(/pre code\.hljs/g, `${scope} pre code.hljs`)
-    .replace(/code\.hljs/g, `${scope} code.hljs`);
+    .replace(/pre\s+code\.hljs(?![a-zA-Z0-9_-])/g, `${scope} pre code.hljs`)
+    .replace(/(?<!pre\s+)code\.hljs(?![a-zA-Z0-9_-])/g, `${scope} code.hljs`)
+    .replace(/(?<![\w.-])\.hljs(?![a-zA-Z0-9_-])/g, `${scope} .hljs`)
+    .replace(/(?<![\w.-])\.hljs-/g, `${scope} .hljs-`);
 }
 
 /**

@@ -243,6 +243,7 @@ export class ImageViewer {
 
     // Reset zoom state for new image
     this.resetZoom();
+    this.updateZoomControlsState();
 
     // Animate to final position after next paint
     requestAnimationFrame(() => {
@@ -271,6 +272,9 @@ export class ImageViewer {
         this.originalImage.naturalHeight
       );
       this.setPosition(newPos);
+      if (this.currentZoom !== 1 || this.panOffsetX !== 0 || this.panOffsetY !== 0) {
+        this.applyZoomTransform(false);
+      }
     }, 100);
 
     window.addEventListener('resize', this.resizeHandler);
@@ -545,9 +549,20 @@ export class ImageViewer {
    * Calculate final position (centered and scaled to fit viewport)
    */
   private calculateFinalPosition(naturalWidth: number, naturalHeight: number): Position {
-    const aspectRatio = naturalWidth / naturalHeight;
     const screenWidth = window.innerWidth;
     const screenHeight = window.innerHeight;
+
+    if (naturalWidth <= 0 || naturalHeight <= 0) {
+      return {
+        width: 0,
+        height: 0,
+        x: screenWidth / 2,
+        y: screenHeight / 2,
+        aspectRatio: 1,
+      };
+    }
+
+    const aspectRatio = naturalWidth / naturalHeight;
 
     let width = naturalWidth;
     let height = naturalHeight;
