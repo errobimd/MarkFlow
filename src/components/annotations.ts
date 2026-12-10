@@ -419,17 +419,31 @@ export class AnnotationsManager {
 
   private findAndWrapText(container: HTMLElement, annotation: DocumentAnnotation): void {
     const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const segments: Array<{ node: Text; start: number; end: number }> = [];
+    let fullText = '';
     let node: Text | null;
+
     while ((node = walker.nextNode() as Text | null)) {
-      const idx = node.data.indexOf(annotation.text);
-      if (idx !== -1) {
-        const range = document.createRange();
-        range.setStart(node, idx);
-        range.setEnd(node, idx + annotation.text.length);
-        this.wrapRangeWithMark(range, annotation);
-        return;
+      const len = node.data.length;
+      if (len > 0) {
+        segments.push({ node, start: fullText.length, end: fullText.length + len });
+        fullText += node.data;
       }
     }
+
+    const matchIndex = fullText.indexOf(annotation.text);
+    if (matchIndex === -1) return;
+
+    const matchEnd = matchIndex + annotation.text.length;
+    const startSeg = segments.find(s => matchIndex >= s.start && matchIndex < s.end);
+    const endSeg = segments.find(s => matchEnd > s.start && matchEnd <= s.end);
+
+    if (!startSeg || !endSeg) return;
+
+    const range = document.createRange();
+    range.setStart(startSeg.node, matchIndex - startSeg.start);
+    range.setEnd(endSeg.node, matchEnd - endSeg.start);
+    this.wrapRangeWithMark(range, annotation);
   }
 
   scrollToAnnotation(id: string): void {
