@@ -1,115 +1,63 @@
-# MarkView (Open-Source Edition)
+# MarkFlow
 
-A lightweight, open-source markdown viewer for Chrome, Edge and other Chromium browsers. It is the core rendering
-engine of [MarkView](https://getmarkview.com/), released under the MIT License for auditing, self-hosting and
-restricted environments.
+Visor de Markdown ligero y de código abierto para Chrome, Edge y otros navegadores basados en Chromium. Renderiza archivos `.md` locales o remotos directamente en la pestaña del navegador con soporte avanzado para **Obsidian WikiLinks**, **anotaciones locales**, **Mermaid v12.4.1** y **KaTeX v0.19.1**.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/markview-app/markview/actions/workflows/ci.yml/badge.svg)](https://github.com/markview-app/markview/actions/workflows/ci.yml)
 
-Open a `.md` file in the browser, from disk or from a link, and MarkView renders it as a formatted document in place
-of the raw text.
+Abre cualquier archivo `.md`, `.markdown`, `.mkd` o `.mdx` desde disco (`file://`) o desde la web (`http(s)://`) y **MarkFlow** lo transforma en un documento interactivo sin enviar tus datos a ningún servidor.
 
-## Features
+## Funcionalidades
 
-**Rendering**
+**Renderizado**
 
-- GitHub Flavored Markdown: tables, task lists, strikethrough, footnotes, autolinks
-- GitHub-style alerts: Note, Tip, Important, Warning, Caution
-- Extended syntax: subscript, superscript, inserted and highlighted text, abbreviations, definition lists, custom
-  containers, emoji shortcodes
-- Syntax highlighting with highlight.js (its common language set), a copy button and 14 color themes
-- Mermaid diagrams, with zoom and download
-- KaTeX math, inline and display
+- **GitHub Flavored Markdown:** tablas, listas de tareas, tachado, notas al pie y autoenlaces.
+- **Alertas estilo GitHub:** Note, Tip, Important, Warning y Caution.
+- **Sintaxis extendida:** subíndices, superíndices, texto insertado y resaltado, abreviaturas, listas de definiciones, contenedores personalizados y emojis.
+- **Enlaces tipo Obsidian (`[[WikiLinks]]`):** soporte para `[[nota]]`, `[[nota|alias]]` y `[[nota#sección|alias]]`, con **vista previa flotante redimensionable** al pasar el ratón y navegación directa entre notas.
+- **Resaltado de sintaxis:** `highlight.js` con botón de copia y 14 temas de color.
+- **Diagramas Mermaid (v12.4.1):** visor modal interactivo con **Zoom `+`/`−`**, **Centrar**, **1:1**, arrastre (pan), descarga (PNG/SVG/JPEG) e **impresión PDF sin cortes entre páginas**.
+- **Fórmulas matemáticas LaTeX (KaTeX v0.19.1):** soporte completo para `$...$`, `$$...$$`, `\(...\)` y `\[...\]`.
 
-**Reading**
+**Lectura y Productividad**
 
-- Light and dark themes
-- Table of contents for H1–H3 headings, in a resizable sidebar
-- Raw markdown view, print styles, image viewer, font selection
-- Auto-refresh when the file changes
-- Recent documents and settings in the toolbar popup
-- Keyboard shortcuts
-- Interface in 12 languages
+- **Panel lateral derecho (`Esquema` | `Anotaciones`):**
+  - **Esquema (`H1`–`H6`):** árbol colapsable con botones de expandir/colapsar todo y **buscador integral** (filtra encabezados y busca texto completo en el documento con contador y navegación `▲` / `▼`).
+  - **Anotaciones locales persistentes:** selecciona texto para **resaltar** (4 colores), **subrayar** o añadir **comentarios** (con icono de burbuja, edición y borrado). Se guardan en `chrome.storage.local` por documento y permiten **Exportar JSON**, **Importar JSON** y **Copiar resumen en Markdown**.
+- **Explorador de archivos local (panel izquierdo):** abre una carpeta o bóveda de Obsidian (*File System Access API*), navega por su árbol jerárquico colapsable, filtra archivos y usa los botones **Atrás / Adelante (`←` / `→`)** o los del navegador para volver entre notas. Se puede ocultar para ampliar el ancho de lectura.
+- **Temas y lectura:** modo claro, oscuro y automático, vista centrada o ancho completo, vista de código fuente, visor de imágenes, selección de fuentes, auto-refresh, atajos de teclado e interfaz en 12 idiomas.
 
-**Files**
+## Instalación
 
-- `.md`, `.markdown`, `.mkd` and `.mdx`, on `file://` and `http(s)://` URLs
+### Desde Releases (sin compilar)
+1. Descarga `markview-<versión>.zip` desde [Releases](https://github.com/errobimd/MarkFlow/releases) y descomprímelo.
+2. Abre `chrome://extensions/` (o `edge://extensions/`) y activa **Modo de desarrollador**.
+3. Pulsa **Cargar descomprimida** y selecciona la carpeta descomprimida.
+4. En **Detalles** de la extensión, activa **Permitir acceso a las URL de archivo** para abrir archivos locales.
 
-## Install from source
-
-Requirements: Node.js 20 or later, pnpm 8 or later.
+### Desde código fuente
+Requisitos: Node.js 20+ y pnpm 8+.
 
 ```bash
-git clone https://github.com/markview-app/markview.git
-cd markview
+git clone https://github.com/errobimd/MarkFlow.git
+cd MarkFlow
 pnpm install
 pnpm run build
 ```
 
-Then load the unpacked extension:
+Luego carga la carpeta `extension/` generada en `chrome://extensions/`. `pnpm run build` también genera el paquete `.zip` en `dist/`.
 
-1. Open `chrome://extensions/` (or `edge://extensions/`)
-2. Turn on **Developer mode**
-3. Click **Load unpacked** and select the `extension/` folder
-4. To view local files, open the extension's **Details** and turn on **Allow access to file URLs**
+## Privacidad
 
-`pnpm run build` also writes a zip of the same build to `dist/`.
+Todo el renderizado ocurre localmente en la pestaña del navegador. MarkFlow no incluye analíticas ni telemetría, y tus documentos y anotaciones nunca salen de tu equipo (`chrome.storage.local` e `IndexedDB`).
 
-## Privacy
+## Documentación
 
-All rendering happens in the browser tab. MarkView has no analytics, telemetry or crash reporting, and it never sends
-your documents anywhere. The only network requests it makes are:
+- [Guía de desarrollo](docs/DEVELOPMENT.md)
+- [Arquitectura](docs/ARCHITECTURE.md)
+- [Propuestas de mejora](docs/PROPUESTAS_DE_MEJORA.md)
+- [Política de seguridad](SECURITY.md)
+- [Registro de cambios](CHANGELOG.md)
 
-| Request                                       | When                                                                                      |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| The document's own URL and images it links to | Opening a document; auto-refresh polls the document URL                                   |
-| Google Fonts (`fonts.googleapis.com`)         | Only after you choose a font other than the default; the font name is part of the request |
+## Licencia
 
-**Permissions**
-
-- `storage`: saves your settings and the recent-documents list in the browser
-- Host access to `file:///*` and `*://*/*`: lets the extension render markdown files at any address, and lets its
-  background worker fetch the open document (auto-refresh) and its images when the page itself is not allowed to
-
-## Scope
-
-This edition keeps to a small, stable core. Bug fixes, security fixes, documentation, translations and accessibility
-improvements are welcome. New features outside core markdown rendering are generally not accepted, and the project
-does not publish a roadmap. See [Contributing](docs/CONTRIBUTING.md) before opening a pull request.
-
-## Documentation
-
-- [Development guide](docs/DEVELOPMENT.md): build, test and project layout
-- [Architecture](docs/ARCHITECTURE.md): how a document goes from raw text to rendered page
-- [Contributing](docs/CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-- [Changelog](CHANGELOG.md)
-
-## Support
-
-- Bugs in this edition: [open an issue](https://github.com/markview-app/markview/issues/new/choose)
-- Questions: [Discussions](https://github.com/markview-app/markview/discussions)
-- Security vulnerabilities: see [SECURITY.md](SECURITY.md), not public issues
-
-## License
-
-[MIT](LICENSE). Third-party libraries keep their own licenses; see `package.json` for the list.
-
-## MarkView for Chrome & Edge
-
-This repository is the open-source core. MarkView is also available from the
-[Chrome Web Store](https://chromewebstore.google.com/detail/cfopbpknalachedpcddhgbgjoigklien) and
-[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/kpobglkjeapfinbaecjidahlnnohcaed) as a
-separately developed extension that adds folder navigation, presentation mode, and HTML and Word export. Its code is
-not part of this repository, and this repository does not track its features.
-
-Issues with the store version go to [markview-app/support](https://github.com/markview-app/support).
-
----
-
-<div align="center">
-
-[Website](https://getmarkview.com/) • [Chrome Web Store](https://chromewebstore.google.com/detail/cfopbpknalachedpcddhgbgjoigklien) • [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/kpobglkjeapfinbaecjidahlnnohcaed)
-
-</div>
+[MIT](LICENSE).
