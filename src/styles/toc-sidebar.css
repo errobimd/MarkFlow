@@ -650,3 +650,61 @@
 .markview-folder-row:hover {
   background: rgba(99, 102, 241, 0.08);
 }
+
+/* WikiLink hover preview modal */
+.markview-wikilink-preview {
+  position: absolute;
+  z-index: 10055;
+  width: 420px;
+  height: 320px;
+  min-width: 280px;
+  min-height: 180px;
+  max-width: 90vw;
+  max-height: 85vh;
+  resize: both;
+  display: flex;
+  flex-direction: column;
+  background: var(--markview-bg, #ffffff);
+  color: var(--markview-text, #24292e);
+  border: 1px solid var(--markview-border, #e1e4e8);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+
+.markview-wikilink-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--markview-border, #e1e4e8);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.markview-wikilink-preview-title {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markview-wikilink-preview-open {
+  background: #6366f1;
+  color: #ffffff;
+  border: none;
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.markview-wikilink-preview-body {
+  padding: 10px 14px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}

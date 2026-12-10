@@ -4,6 +4,8 @@
  * navigating [[WikiLinks]], and toggling visibility to maximize reading width.
  */
 
+import { renderMarkdown } from '@core/markdown';
+import { setDocumentHTML } from '@core/sanitize-document-html';
 import { getSettings } from '@core/storage';
 import { applyLayoutSettings, clearContentMargin, extractMarkdownSource, setContentMargin } from '@utils/dom';
 import { logger } from '@utils/logger';
@@ -68,6 +70,9 @@ export class FilesSidebar {
   private collapsedFolders: Set<string> = new Set();
   private navHistory: string[] = ['__initial__'];
   private navIndex: number = 0;
+  private previewPopover: HTMLElement | null = null;
+  private previewHoverTimer: number | null = null;
+  private previewHideTimer: number | null = null;
   private savedDirHandle: FileSystemDirectoryHandle | null = null;
   private needsPermission: boolean = false;
 
@@ -532,6 +537,7 @@ export class FilesSidebar {
 
       if (match) {
         e.preventDefault();
+        this.hideWikiLinkPreview();
         this.loadLocalFile(match);
       } else {
         e.preventDefault();
@@ -543,6 +549,135 @@ export class FilesSidebar {
         );
       }
     });
+
+    document.addEventListener('mouseover', e => {
+      const target = (e.target as HTMLElement).closest(
+        'a.markview-wikilink'
+      ) as HTMLAnchorElement | null;
+      if (!target || this.files.length === 0) return;
+
+      if (this.previewHideTimer !== null) {
+        window.clearTimeout(this.previewHideTimer);
+        this.previewHideTimer = null;
+      }
+
+      const noteName = (target.dataset.wikilink || '').trim().toLowerCase();
+      if (!noteName) return;
+
+      const match = this.files.find(f => {
+        const base = f.name.replace(/\.(md|markdown|mkd|mdx)$/i, '').toLowerCase();
+        const pathNoExt = f.path.replace(/\.(md|markdown|mkd|mdx)$/i, '').toLowerCase();
+        return base === noteName || pathNoExt === noteName;
+      });
+      if (!match) return;
+
+      if (this.previewHoverTimer !== null) {
+        window.clearTimeout(this.previewHoverTimer);
+      }
+      this.previewHoverTimer = window.setTimeout(() => {
+        this.showWikiLinkPreview(match, target);
+      }, 220);
+    });
+
+    document.addEventListener('mouseout', e => {
+      const target = (e.target as HTMLElement).closest('a.markview-wikilink');
+      if (!target) return;
+
+      if (this.previewHoverTimer !== null) {
+        window.clearTimeout(this.previewHoverTimer);
+        this.previewHoverTimer = null;
+      }
+    });
+
+    document.addEventListener('mousedown', e => {
+      if (!this.previewPopover) return;
+      const target = e.target as HTMLElement;
+      if (
+        !this.previewPopover.contains(target) &&
+        !target.closest('a.markview-wikilink')
+      ) {
+        this.hideWikiLinkPreview();
+      }
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && this.previewPopover) {
+        this.hideWikiLinkPreview();
+      }
+    });
+  }
+
+  private hideWikiLinkPreview(): void {
+    this.previewPopover?.remove();
+    this.previewPopover = null;
+  }
+
+  private async showWikiLinkPreview(
+    entry: LocalFileEntry,
+    anchor: HTMLElement
+  ): Promise<void> {
+    try {
+      const file = await entry.handle.getFile();
+      const raw = await file.text();
+      const html = renderMarkdown(raw.slice(0, 6000));
+
+      this.hideWikiLinkPreview();
+
+      const popover = document.createElement('div');
+      popover.className = 'markview-wikilink-preview';
+
+      const header = document.createElement('div');
+      header.className = 'markview-wikilink-preview-header';
+
+      const title = document.createElement('span');
+      title.className = 'markview-wikilink-preview-title';
+      title.textContent = entry.path;
+
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'markview-wikilink-preview-open';
+      openBtn.textContent = 'Abrir nota';
+      openBtn.addEventListener('click', () => {
+        this.hideWikiLinkPreview();
+        this.loadLocalFile(entry);
+      });
+
+      const headerActions = document.createElement('div');
+      headerActions.style.display = 'flex';
+      headerActions.style.alignItems = 'center';
+      headerActions.style.gap = '6px';
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'btn btn-ghost btn-icon btn-sm';
+      closeBtn.textContent = '✕';
+      closeBtn.title = 'Cerrar vista previa (Esc)';
+      closeBtn.addEventListener('click', () => this.hideWikiLinkPreview());
+
+      headerActions.appendChild(openBtn);
+      headerActions.appendChild(closeBtn);
+
+      header.appendChild(title);
+      header.appendChild(headerActions);
+
+      const body = document.createElement('div');
+      body.className = 'markview-wikilink-preview-body';
+      setDocumentHTML(body, html);
+
+      popover.appendChild(header);
+      popover.appendChild(body);
+      document.body.appendChild(popover);
+
+      const rect = anchor.getBoundingClientRect();
+      const top = Math.min(window.innerHeight - 340, rect.bottom + 8);
+      const left = Math.max(12, Math.min(window.innerWidth - 440, rect.left));
+      popover.style.top = `${Math.max(12, top) + window.scrollY}px`;
+      popover.style.left = `${left + window.scrollX}px`;
+
+      this.previewPopover = popover;
+    } catch (err) {
+      logger.warn('[FilesSidebar] Failed to preview wikilink:', entry.path, err);
+    }
   }
 
   destroy(): void {
